@@ -1,0 +1,25 @@
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+
+# Local WhatsApp session data and credentials
+.data/
+.sessions/
+auth_info/
+whatsapp-sessions/
+session-*/
+
+# Local backups and uploaded media
+backups/
+storage/
+uploads/
+
+.DS_Store
+Thumbs.db
