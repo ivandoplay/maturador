@@ -13,15 +13,7 @@ export type WhatsAppStatus = {
   error: string | null;
   updatedAt: string;
 };
-
-type RuntimeSession = {
-  state: WhatsAppStatus;
-  socket?: WASocket;
-  restartTimer?: ReturnType<typeof setTimeout>;
-  ready?: Promise<void>;
-  registered?: boolean;
-};
-
+type RuntimeSession = { state: WhatsAppStatus; socket?: WASocket; restartTimer?: ReturnType<typeof setTimeout>; ready?: Promise<void>; registered?: boolean };
 const sessions = new Map<string, RuntimeSession>();
 const logger = pino({ level: process.env.MATURADOR_LOG_LEVEL ?? "silent" });
 const authRoot = path.resolve(process.cwd(), ".sessions");
@@ -30,11 +22,9 @@ function validId(id: string) {
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("ID de sessão inválido.");
   return id;
 }
-
 function update(runtime: RuntimeSession, patch: Partial<WhatsAppStatus>) {
   runtime.state = { ...runtime.state, ...patch, updatedAt: new Date().toISOString() };
 }
-
 function getRuntime(id: string) {
   validId(id);
   let runtime = sessions.get(id);
@@ -44,13 +34,9 @@ function getRuntime(id: string) {
   }
   return runtime;
 }
-
 async function startSocket(id: string, phone?: string) {
   const runtime = getRuntime(id);
-  if (runtime.socket) {
-    runtime.socket.end(undefined);
-    runtime.socket = undefined;
-  }
+  if (runtime.socket) { runtime.socket.end(undefined); runtime.socket = undefined; }
   if (runtime.restartTimer) clearTimeout(runtime.restartTimer);
   update(runtime, { status: "connecting", qrDataUrl: null, pairingCode: null, error: null, phone: phone ?? runtime.state.phone });
   const authDir = path.join(authRoot, id);
@@ -80,12 +66,10 @@ async function startSocket(id: string, phone?: string) {
   });
   return runtime;
 }
-
 export async function connectWhatsApp(id: string) { return (await startSocket(id)).state; }
-
 export async function pairWhatsApp(id: string, rawPhone: string) {
-  const phone = rawPhone.replace(/\\D/g, "");
-  if (!/^\\d{10,15}$/.test(phone)) throw new Error("Informe o telefone com DDI e DDD, somente números.");
+  const phone = rawPhone.replace(/\D/g, "");
+  if (!/^\d{10,15}$/.test(phone)) throw new Error("Informe o telefone com DDI e DDD, somente números.");
   const runtime = await startSocket(id, phone);
   const socket = runtime.socket;
   if (!socket) throw new Error("Não foi possível iniciar a conexão.");
@@ -102,7 +86,6 @@ export async function pairWhatsApp(id: string, rawPhone: string) {
   }
   return runtime.state;
 }
-
 export async function disconnectWhatsApp(id: string) {
   const runtime = getRuntime(id);
   if (runtime.restartTimer) clearTimeout(runtime.restartTimer);
@@ -111,5 +94,4 @@ export async function disconnectWhatsApp(id: string) {
   update(runtime, { status: "disconnected", qrDataUrl: null, pairingCode: null, error: null });
   return runtime.state;
 }
-
 export function getWhatsAppStatus(id: string) { return getRuntime(id).state; }
