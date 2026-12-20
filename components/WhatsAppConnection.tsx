@@ -26,7 +26,7 @@ export default function WhatsAppConnection({ sessionId, phone }: { sessionId: st
   const refresh = useCallback(async () => {
     try {
       const response = await fetch(`/api/whatsapp/${encodeURIComponent(sessionId)}`, { cache: "no-store" });
-      if (response.ok) setState(await response.json());
+      if (response.ok && (response.headers.get("content-type") || "").includes("application/json")) setState(await response.json());
     } catch {
       // O painel continua utilizável mesmo se o serviço local estiver reiniciando.
     }
@@ -47,7 +47,7 @@ export default function WhatsAppConnection({ sessionId, phone }: { sessionId: st
         headers: { "Content-Type": "application/json" },
         body: method === "POST" ? JSON.stringify({ action: actionName, phone: pairPhone }) : undefined,
       });
-      const result = await response.json();
+      const contentType = response.headers.get("content-type") || "";\n      if (!contentType.includes("application/json")) throw new Error("O painel recebeu uma resposta inválida. Verifique se o Maturador OS Core está ligado.");\n      const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível concluir a operação.");
       setState(result);
     } catch (error) {
