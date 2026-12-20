@@ -18,15 +18,18 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "node_modules\.bin\tsx.cmd" (
-  echo [1/2] Instalando dependencias...
-  call npm install
-  if errorlevel 1 (
-    echo [ERRO] Falha ao instalar dependencias.
-    pause
-    exit /b 1
-  )
+if not exist "node_modules\.bin\tsx.cmd" goto install
+if not exist "node_modules\.bin\concurrently.cmd" goto install
+goto start
+:install
+echo [1/2] Instalando dependencias...
+call npm install
+if errorlevel 1 (
+  echo [ERRO] Falha ao instalar dependencias.
+  pause
+  exit /b 1
 )
+:start
 echo [2/2] Iniciando motor WhatsApp e painel...
 call npm run dev
 pause
