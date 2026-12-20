@@ -1,122 +1,65 @@
 "use client";
+import { useEffect, useMemo, useState } from "react";
+import { Activity, BookOpen, Command, Download, FileText, FolderOpen, LayoutDashboard, MessageCircle, Moon, Plus, Search, Settings2, ShieldCheck, Smartphone, Sun, Trash2, Upload, WifiOff, X } from "lucide-react";
 
-import { useState } from "react";
-import {
-  Activity, Bell, BookOpen, ChevronDown, CircleHelp, Command, Gauge,
-  LayoutDashboard, MessageCircle, Monitor, MoreHorizontal, Plus,
-  Search, Settings2, ShieldCheck, Smartphone, Wifi, WifiOff
-} from "lucide-react";
+type Session={id:string;name:string;phone:string;notes:string;createdAt:string};
+type Item={id:string;title:string;value:string;kind:"link"|"note";createdAt:string};
+type Message={id:string;sessionId:string;contact:string;body:string;createdAt:string};
+type Log={id:string;message:string;level:"info"|"warning";createdAt:string};
+type Data={sessions:Session[];items:Item[];messages:Message[];logs:Log[];dark:boolean};
+const KEY="maturador-os-v1";
+const empty:Data={sessions:[],items:[],messages:[],logs:[],dark:false};
+const uid=()=>globalThis.crypto?.randomUUID?.()??String(Date.now()+Math.random());
+const date=(s:string)=>new Date(s).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+const nav=[["Visão geral",LayoutDashboard],["Sessões",Smartphone],["Caixa de entrada",MessageCircle],["Biblioteca",BookOpen],["Atividade e logs",Activity],["Configurações",Settings2]] as const;
 
-const initialSessions = [
-  { id: "01", name: "Sessão principal", phone: "Número não conectado", status: "Desconectado", tone: "gray" },
-  { id: "02", name: "Sessão secundária", phone: "Número não conectado", status: "Aguardando conexão", tone: "amber" },
-  { id: "03", name: "Sessão de testes", phone: "Número não conectado", status: "Desconectado", tone: "gray" }
-];
-
-const navItems = [
-  { label: "Visão geral", icon: LayoutDashboard, active: true },
-  { label: "Sessões", icon: Smartphone },
-  { label: "Caixa de entrada", icon: MessageCircle },
-  { label: "Biblioteca", icon: BookOpen },
-  { label: "Atividade e logs", icon: Activity }
-];
-
-export default function Home() {
-  const [sessions] = useState(initialSessions);
-  const [activeNav, setActiveNav] = useState("Visão geral");
-  const [query, setQuery] = useState("");
-
-  const filtered = sessions.filter((session) =>
-    (session.name + session.phone + session.status).toLowerCase().includes(query.toLowerCase())
-  );
-
-  return (
-    <main className="min-h-screen bg-[#f5f7fb]">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col border-r border-slate-200/80 bg-white px-5 py-6 lg:flex">
-        <div className="flex items-center gap-3 px-1">
-          <div className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20"><Command size={21} /></div>
-          <div><p className="text-[15px] font-bold tracking-tight">Maturador <span className="text-blue-600">OS</span></p><p className="text-[11px] text-slate-400">PAINEL LOCAL · v0.1</p></div>
-        </div>
-        <div className="mt-10">
-          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">Workspace</p>
-          <nav className="space-y-1">
-            {navItems.map(({ label, icon: Icon }) => (
-              <button key={label} onClick={() => setActiveNav(label)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition ${activeNav === label ? "bg-blue-50 text-blue-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}>
-                <Icon size={17} strokeWidth={1.9} />{label}
-              </button>
-            ))}
-          </nav>
-        </div>
-        <div className="mt-auto rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
-          <div className="mb-2 flex items-center gap-2 text-blue-700"><ShieldCheck size={16} /><span className="text-xs font-semibold">Uso responsável</span></div>
-          <p className="text-[11px] leading-relaxed text-slate-500">Gerencie suas próprias sessões e acompanhe o estado das conexões.</p>
-        </div>
-        <button onClick={() => setActiveNav("Configurações")} className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-500 hover:bg-slate-50"><Settings2 size={17} />Configurações</button>
-      </aside>
-
-      <section className="lg:pl-[250px]">
-        <header className="sticky top-0 z-10 flex h-[76px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl md:px-9">
-          <div><p className="text-xs text-slate-400">Workspace / {activeNav}</p><h1 className="mt-0.5 text-lg font-bold tracking-tight">{activeNav}</h1></div>
-          <div className="flex items-center gap-2 md:gap-4">
-            <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500 sm:flex"><Monitor size={14} />Executando localmente</div>
-            <button aria-label="Ajuda" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><CircleHelp size={18} /></button>
-            <button aria-label="Notificações" className="relative rounded-xl p-2 text-slate-400 hover:bg-slate-100"><Bell size={18} /><span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-blue-600" /></button>
-            <div className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">IV</div>
-          </div>
-        </header>
-
-        <div className="mx-auto max-w-[1500px] space-y-7 p-5 md:p-9">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div><p className="text-sm text-slate-500">Bem-vindo ao seu centro de gerenciamento</p><h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 md:text-[28px]">Visão geral</h2><p className="mt-1 text-sm text-slate-500">Acompanhe suas sessões e o estado do ambiente local.</p></div>
-            <button className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"><Plus size={17} />Adicionar sessão</button>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              { label: "Sessões cadastradas", value: "0", note: "Nenhuma sessão conectada", icon: Smartphone, color: "blue" },
-              { label: "Conectadas", value: "0", note: "Aguardando configuração", icon: Wifi, color: "emerald" },
-              { label: "Desconectadas", value: "0", note: "Sem sessões ativas", icon: WifiOff, color: "slate" },
-              { label: "Saúde do sistema", value: "—", note: "Diagnóstico ainda não iniciado", icon: Gauge, color: "violet" }
-            ].map((card) => {
-              const Icon = card.icon;
-              return <div key={card.label} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_5px_22px_rgba(22,34,56,.035)]">
-                <div className="flex items-center justify-between"><span className="text-xs font-medium text-slate-500">{card.label}</span><span className="grid h-9 w-9 place-items-center rounded-xl bg-slate-50 text-slate-500"><Icon size={17} /></span></div>
-                <p className="mt-4 text-3xl font-bold tracking-tight text-slate-900">{card.value}</p><p className="mt-1 text-[11px] text-slate-400">{card.note}</p>
-              </div>;
-            })}
-          </div>
-
-          <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_5px_22px_rgba(22,34,56,.035)] md:p-6">
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h3 className="font-bold text-slate-900">Suas sessões</h3><p className="mt-1 text-xs text-slate-400">Visão rápida das contas cadastradas</p></div><button className="inline-flex items-center gap-2 self-start rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Plus size={14} />Nova sessão</button></div>
-              <div className="relative mt-5"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Pesquisar sessões..." className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-blue-300 focus:bg-white" /></div>
-              <div className="mt-4 space-y-2">
-                {filtered.map((session) => <div key={session.id} className="flex items-center justify-between rounded-xl border border-slate-100 p-3 transition hover:border-slate-200 hover:bg-slate-50/60">
-                  <div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500"><Smartphone size={18} /></div><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800">{session.name}</p><p className="mt-0.5 truncate text-xs text-slate-400">{session.phone}</p></div></div>
-                  <div className="ml-3 flex items-center gap-3"><span className="hidden items-center gap-1.5 text-[11px] text-slate-500 sm:flex"><span className={`h-1.5 w-1.5 rounded-full ${session.tone === "amber" ? "bg-amber-400" : "bg-slate-300"}`} />{session.status}</span><button aria-label="Mais opções" className="rounded-lg p-2 text-slate-400 hover:bg-white"><MoreHorizontal size={17} /></button></div>
-                </div>)}
-                {filtered.length === 0 && <p className="py-8 text-center text-sm text-slate-400">Nenhuma sessão encontrada.</p>}
-              </div>
-              <p className="mt-4 text-[11px] text-slate-400">A lista será conectada ao gerenciador local de sessões nas próximas etapas.</p>
-            </div>
-
-            <div className="space-y-5">
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_5px_22px_rgba(22,34,56,.035)]">
-                <div className="flex items-center justify-between"><div><h3 className="font-bold text-slate-900">Atividade recente</h3><p className="mt-1 text-xs text-slate-400">Eventos deste ambiente</p></div><Activity size={18} className="text-slate-400" /></div>
-                <div className="mt-7 flex flex-col items-center py-5 text-center"><div className="grid h-12 w-12 place-items-center rounded-2xl bg-slate-50 text-slate-400"><Activity size={21} /></div><p className="mt-3 text-sm font-semibold text-slate-700">Tudo tranquilo por aqui</p><p className="mt-1 max-w-[220px] text-xs leading-relaxed text-slate-400">Quando houver eventos de conexão, eles aparecerão nesta área.</p></div>
-              </div>
-              <div className="rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-600 to-indigo-600 p-5 text-white shadow-lg shadow-blue-600/15">
-                <div className="flex items-center justify-between"><span className="text-xs font-semibold text-blue-100">MATURADOR OS</span><Command size={18} className="text-blue-100" /></div>
-                <h3 className="mt-5 text-lg font-bold">Seu ambiente, em um só lugar.</h3>
-                <p className="mt-2 text-xs leading-relaxed text-blue-100">Um painel local para organizar sessões próprias, acompanhar conexões e consultar eventos.</p>
-                <div className="mt-5 flex items-center gap-2 text-[11px] text-blue-100"><ShieldCheck size={14} />Privacidade e controle local</div>
-              </div>
-            </div>
-          </div>
-
-          <footer className="flex flex-col justify-between gap-2 border-t border-slate-200 pt-5 text-[11px] text-slate-400 sm:flex-row"><span>Maturador OS · Versão inicial 0.1.0</span><span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Interface carregada · Motor ainda não conectado</span></footer>
-        </div>
-      </section>
-    </main>
-  );
+function Empty({title,text}:{title:string;text:string}){return <div className="py-12 text-center"><p className="font-semibold text-slate-600">{title}</p><p className="mt-1 text-sm text-slate-400">{text}</p></div>}
+function Field({label,...props}:{label:string;value:string;onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement>)=>void;placeholder?:string;multiline?:boolean}){return <label className="block space-y-1.5"><span className="text-xs font-semibold text-slate-500">{label}</span>{props.multiline?<textarea value={props.value} onChange={props.onChange} placeholder={props.placeholder} rows={3} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-400"/>:<input value={props.value} onChange={props.onChange} placeholder={props.placeholder} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-blue-400"/>}</label>}
+export default function Home(){
+ const [data,setData]=useState<Data>(empty),[ready,setReady]=useState(false),[tab,setTab]=useState("Visão geral"),[query,setQuery]=useState("");
+ const [modal,setModal]=useState<"session"|"item"|"message"|null>(null),[notice,setNotice]=useState("");
+ const [form,setForm]=useState({name:"",phone:"",notes:"",title:"",value:"",contact:"",body:"",sessionId:""});
+ const [importError,setImportError]=useState("");
+ useEffect(()=>{try{const raw=localStorage.getItem(KEY);if(raw){const parsed=JSON.parse(raw);setData({...empty,...parsed});}}catch{}setReady(true);},[]);
+ useEffect(()=>{if(ready)localStorage.setItem(KEY,JSON.stringify(data));},[data,ready]);
+ useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(""),3000);return()=>clearTimeout(t);}},[notice]);
+ const log=(message:string,level:"info"|"warning"="info")=>setData(d=>({...d,logs:[{id:uid(),message,level,createdAt:new Date().toISOString()},...d.logs].slice(0,500)}));
+ const resetForm=()=>setForm({name:"",phone:"",notes:"",title:"",value:"",contact:"",body:"",sessionId:""});
+ const addSession=()=>{if(!form.name.trim()||!form.phone.trim()){setNotice("Informe nome e número.");return;}const s={id:uid(),name:form.name.trim(),phone:form.phone.trim(),notes:form.notes.trim(),createdAt:new Date().toISOString()};setData(d=>({...d,sessions:[s,...d.sessions]}));log("Sessão cadastrada: "+s.name);resetForm();setModal(null);setNotice("Sessão cadastrada.");};
+ const addItem=()=>{if(!form.title.trim()||!form.value.trim()){setNotice("Preencha título e conteúdo.");return;}const value=form.value.trim();const item={id:uid(),title:form.title.trim(),value,kind:(/^https?:\/\//i.test(value)?"link":"note") as "link"|"note",createdAt:new Date().toISOString()};setData(d=>({...d,items:[item,...d.items]}));log("Item adicionado à biblioteca: "+item.title);resetForm();setModal(null);setNotice("Item salvo.");};
+ const addMessage=()=>{if(!form.sessionId||!form.contact.trim()||!form.body.trim()){setNotice("Preencha sessão, contato e conteúdo.");return;}const m={id:uid(),sessionId:form.sessionId,contact:form.contact.trim(),body:form.body.trim(),createdAt:new Date().toISOString()};setData(d=>({...d,messages:[m,...d.messages]}));log("Registro manual criado para "+m.contact);resetForm();setModal(null);setNotice("Registro salvo. Nenhuma mensagem foi enviada ao WhatsApp.");};
+ const exportBackup=()=>{const blob=new Blob([JSON.stringify({format:"maturador-os-backup-v1",data},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="maturador-os-backup.json";a.click();URL.revokeObjectURL(url);log("Backup exportado.");setNotice("Backup exportado.");};
+ const importBackup=(file?:File)=>{if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const parsed=JSON.parse(String(reader.result));const d=parsed.data??parsed;if(!Array.isArray(d.sessions)||!Array.isArray(d.items)||!Array.isArray(d.messages)||!Array.isArray(d.logs))throw Error();if(confirm("Importar e substituir os dados atuais?")){setData({...empty,...d});setNotice("Backup importado.");setImportError("");}}catch{setImportError("Arquivo inválido. Selecione um backup Maturador OS.");}};reader.readAsText(file);};
+ const sessions=data.sessions.filter(s=>(s.name+" "+s.phone+" "+s.notes).toLowerCase().includes(query.toLowerCase()));
+ const items=data.items.filter(i=>(i.title+" "+i.value).toLowerCase().includes(query.toLowerCase()));
+ const messages=data.messages.filter(m=>(m.contact+" "+m.body).toLowerCase().includes(query.toLowerCase()));
+ const logs=data.logs.filter(l=>l.message.toLowerCase().includes(query.toLowerCase()));
+ const dark=data.dark, card="rounded-2xl border p-5 shadow-sm "+(dark?"border-slate-800 bg-slate-900":"border-slate-200 bg-white");
+ const muted=dark?"text-slate-400":"text-slate-500", page=dark?"min-h-screen bg-slate-950 text-slate-100":"min-h-screen bg-[#f5f7fb] text-slate-900";
+ const primary="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700";
+ const secondary="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50";
+ const searchBox=<div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Pesquisar..." className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-800 outline-none focus:border-blue-400"/></div>;
+ if(!ready)return <div className={page+" grid place-items-center"}>Carregando Maturador OS…</div>;
+ const title=(t:string,d:string,action?:React.ReactNode)=><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><h2 className="text-2xl font-bold">{t}</h2><p className={"mt-1 text-sm "+muted}>{d}</p></div>{action}</div>;
+ return <main className={page}>
+  <aside className={"fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col border-r px-5 py-6 lg:flex "+(dark?"border-slate-800 bg-slate-900":"border-slate-200 bg-white")}>
+   <div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-600 text-white"><Command/></div><div className="font-bold">Maturador <span className="text-blue-600">OS</span><p className={"text-[10px] font-normal "+muted}>PAINEL LOCAL · v0.2</p></div></div>
+   <p className={"mb-3 mt-10 px-2 text-[10px] font-bold uppercase tracking-widest "+muted}>Workspace</p><nav className="space-y-1">{nav.map(([label,Icon])=><button key={label} onClick={()=>{setTab(label);setQuery("");}} className={"flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm "+(tab===label?"bg-blue-50 text-blue-700":"text-slate-500 hover:bg-slate-100")}><Icon size={17}/>{label}</button>)}</nav>
+   <div className="mt-auto rounded-2xl border border-blue-100 bg-blue-50 p-4 text-slate-600"><div className="flex items-center gap-2 text-blue-700"><ShieldCheck size={16}/><b className="text-xs">Controle local</b></div><p className="mt-2 text-[11px] leading-relaxed">Seus registros ficam neste navegador. O adaptador WhatsApp ainda não está conectado.</p></div>
+  </aside>
+  <section className="lg:pl-[250px]">
+   <header className={"sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b px-5 py-3 backdrop-blur-xl md:px-9 "+(dark?"border-slate-800 bg-slate-950/90":"border-slate-200 bg-white/90")}><div><p className={"text-xs "+muted}>Workspace / {tab}</p><h1 className="font-bold">{tab}</h1></div><div className="flex items-center gap-2"><span className={"hidden text-xs sm:block "+muted}>Armazenamento local</span><button className={secondary} onClick={()=>setData(d=>({...d,dark:!d.dark}))} aria-label="Alternar tema">{dark?<Sun size={16}/>:<Moon size={16}/>}</button><span className="grid h-9 w-9 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">IV</span></div></header>
+   <div className="mx-auto max-w-[1450px] space-y-6 p-5 pb-24 md:p-9">
+    {tab==="Visão geral"&&<>{title("Visão geral","Resumo do ambiente local.",<button className={primary} onClick={()=>setModal("session")}><Plus size={16}/>Adicionar sessão</button>)}<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[{label:"Sessões cadastradas",value:data.sessions.length,Icon:Smartphone},{label:"Conexões ativas",value:0,Icon:WifiOff},{label:"Registros na caixa",value:data.messages.length,Icon:MessageCircle},{label:"Itens na biblioteca",value:data.items.length,Icon:BookOpen}].map(c=><div className={card} key={c.label}><div className="flex justify-between text-sm"><span className={muted}>{c.label}</span><c.Icon size={18} className="text-blue-500"/></div><p className="mt-4 text-3xl font-bold">{c.value}</p><p className={"mt-1 text-[11px] "+muted}>{c.label==="Conexões ativas"?"Integração ainda não configurada":"Armazenado neste dispositivo"}</p></div>)}</div><div className="grid gap-5 xl:grid-cols-2"><div className={card}><h3 className="font-bold">Sessões recentes</h3>{data.sessions.slice(0,5).map(s=><div key={s.id} className="mt-3 flex justify-between rounded-xl border border-slate-100 p-3"><div><b className="text-sm">{s.name}</b><p className={"text-xs "+muted}>{s.phone}</p></div><span className="text-xs text-slate-400">Desconectada</span></div>)}{!data.sessions.length&&<Empty title="Nenhuma sessão" text="Cadastre um número que você administra."/>}</div><div className={card}><h3 className="font-bold">Últimos eventos</h3>{data.logs.slice(0,6).map(l=><div key={l.id} className="mt-3 border-b border-slate-100 pb-2"><p className="text-sm">{l.message}</p><p className={"text-xs "+muted}>{date(l.createdAt)}</p></div>)}{!data.logs.length&&<Empty title="Sem atividade" text="As ações locais aparecerão aqui."/>}</div></div></>}
+    {tab==="Sessões"&&<>{title("Gerenciador de sessões","Cadastre e organize seus próprios números.",<button className={primary} onClick={()=>setModal("session")}><Plus size={16}/>Nova sessão</button>)}{searchBox}<div className="grid gap-4 md:grid-cols-2">{sessions.map(s=><div className={card} key={s.id}><div className="flex justify-between"><div><h3 className="font-bold">{s.name}</h3><p className={"text-sm "+muted}>{s.phone}</p></div><button aria-label="Excluir" className="text-slate-400 hover:text-red-600" onClick={()=>{if(confirm("Excluir esta sessão e os registros vinculados?")){setData(d=>({...d,sessions:d.sessions.filter(x=>x.id!==s.id),messages:d.messages.filter(m=>m.sessionId!==s.id)}));log("Sessão removida: "+s.name,"warning");}}}><Trash2 size={17}/></button></div>{s.notes&&<p className={"mt-3 text-sm "+muted}>{s.notes}</p>}<div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500"><WifiOff size={14}/>Não conectada <span className="ml-auto">{date(s.createdAt)}</span></div><p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">QR Code e pareamento dependem do adaptador WhatsApp, ainda não implementado.</p></div>)}</div>{!sessions.length&&<div className={card}><Empty title="Nenhuma sessão encontrada" text="Adicione uma sessão para começar a organizar seus números."/></div>}</>}
+    {tab==="Caixa de entrada"&&<>{title("Caixa de entrada","Registros manuais vinculados às suas sessões.",<button className={primary} disabled={!data.sessions.length} onClick={()=>setModal("message")}><Plus size={16}/>Novo registro</button>)}<div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Modo manual: esta tela ainda não recebe nem envia mensagens pelo WhatsApp. Não há automação de tráfego entre contas.</div>{searchBox}<div className={card}>{messages.map(m=><div key={m.id} className="border-b border-slate-100 py-4 last:border-0"><div className="flex justify-between gap-2"><b className="text-sm">{m.contact}</b><span className="text-xs text-slate-400">{date(m.createdAt)}</span></div><p className="mt-2 text-sm">{m.body}</p><p className={"mt-2 text-xs "+muted}>Sessão: {data.sessions.find(s=>s.id===m.sessionId)?.name??"—"}</p></div>)}{!messages.length&&<Empty title="Caixa vazia" text="Crie um registro manual para organizar uma conversa."/>}</div></>}
+    {tab==="Biblioteca"&&<>{title("Biblioteca","Salve links e anotações de referência.",<button className={primary} onClick={()=>setModal("item")}><Plus size={16}/>Adicionar item</button>)}{searchBox}<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{items.map(i=><div className={card} key={i.id}><div className="flex justify-between"><span className="rounded-lg bg-blue-50 p-2 text-blue-600">{i.kind==="link"?<FolderOpen size={18}/>:<FileText size={18}/>}</span><button className="text-slate-400 hover:text-red-600" aria-label="Excluir item" onClick={()=>{setData(d=>({...d,items:d.items.filter(x=>x.id!==i.id)}));log("Item removido: "+i.title,"warning");}}><Trash2 size={16}/></button></div><h3 className="mt-4 font-bold">{i.title}</h3><p className={"mt-2 break-words text-sm "+muted}>{i.value}</p>{i.kind==="link"&&<a href={i.value} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-semibold text-blue-600">Abrir link ↗</a>}<p className={"mt-3 text-[11px] "+muted}>{date(i.createdAt)}</p></div>)}</div>{!items.length&&<div className={card}><Empty title="Biblioteca vazia" text="Adicione links e notas para consultar depois."/></div>}</>}
+    {tab==="Atividade e logs"&&<>{title("Atividade e logs","Histórico das ações feitas neste painel.",<button className={secondary} onClick={()=>{if(confirm("Limpar todo o histórico?"))setData(d=>({...d,logs:[]}));}}>Limpar histórico</button>)}{searchBox}<div className={card}>{logs.map(l=><div key={l.id} className="flex gap-3 border-b border-slate-100 py-3 last:border-0"><span className={"mt-1 h-2 w-2 shrink-0 rounded-full "+(l.level==="warning"?"bg-amber-500":"bg-blue-500")}/><div className="min-w-0"><p className="text-sm">{l.message}</p><p className={"mt-1 text-xs "+muted}>{date(l.createdAt)} · {l.level==="warning"?"Aviso":"Informação"}</p></div></div>)}{!logs.length&&<Empty title="Nenhum evento registrado" text="Ações do painel serão listadas aqui."/>}</div></>}
+    {tab==="Configurações"&&<>{title("Configurações","Preferências, backup e dados locais.")}<div className={card}><div className="flex items-center gap-3"><ShieldCheck className="text-blue-600"/><div><h3 className="font-bold">Armazenamento local</h3><p className={"text-sm "+muted}>Os dados são guardados no localStorage deste navegador e perfil.</p></div></div><div className="mt-5 flex flex-wrap gap-3"><button className={primary} onClick={exportBackup}><Download size={16}/>Exportar backup</button><label className={secondary+" cursor-pointer"}><Upload size={16}/>Importar backup<input type="file" accept="application/json,.json" className="hidden" onChange={e=>importBackup(e.target.files?.[0])}/></label></div>{importError&&<p className="mt-3 text-sm text-red-600">{importError}</p>}</div><div className={card}><h3 className="font-bold">Aparência</h3><p className={"mt-1 text-sm "+muted}>Escolha o tema do painel.</p><button className={secondary+" mt-4"} onClick={()=>setData(d=>({...d,dark:!d.dark}))}>{dark?<Sun size={16}/>:<Moon size={16}/>}Alternar para tema {dark?"claro":"escuro"}</button></div><div className={card}><h3 className="font-bold text-red-600">Zona de perigo</h3><p className={"mt-1 text-sm "+muted}>Apaga sessões, registros, biblioteca e logs deste navegador.</p><button className="mt-4 inline-flex items-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50" onClick={()=>{if(confirm("Apagar permanentemente todos os dados locais deste painel? Exporte um backup antes, se necessário.")){setData({...empty,dark});setNotice("Dados locais apagados.");}}}><Trash2 size={16}/>Apagar todos os dados locais</button></div><div className={card}><h3 className="font-bold">Estado das integrações</h3><div className="mt-3 flex items-center justify-between border-b border-slate-100 py-3 text-sm"><span>Interface e armazenamento</span><span className="text-emerald-600">Disponível</span></div><div className="flex items-center justify-between py-3 text-sm"><span>Conexão WhatsApp / Baileys</span><span className="text-amber-600">Não implementada</span></div><p className={"mt-2 text-xs "+muted}>O painel não simula conexão, não fabrica histórico e não automatiza mensagens. A integração legítima com contas próprias será uma etapa separada.</p></div></>}
+   </div>
+  </section>
+  <nav className={"fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t p-1 lg:hidden "+(dark?"border-slate-800 bg-slate-900":"border-slate-200 bg-white")}>{nav.map(([label,Icon])=><button key={label} onClick={()=>{setTab(label);setQuery("");}} className={"flex flex-col items-center gap-1 rounded-lg py-2 text-[9px] "+(tab===label?"text-blue-600":"text-slate-500")}><Icon size={18}/><span>{label==="Visão geral"?"Início":label==="Caixa de entrada"?"Inbox":label==="Atividade e logs"?"Logs":label}</span></button>)}</nav>
+  {notice&&<div role="status" className="fixed bottom-20 right-5 z-50 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl lg:bottom-5">{notice}</div>}
+  {modal&&<div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><div className="w-full max-w-lg rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"><div className="mb-5 flex items-center justify-between"><h3 className="text-lg font-bold">{modal==="session"?"Cadastrar sessão":modal==="item"?"Adicionar à biblioteca":"Novo registro manual"}</h3><button onClick={()=>setModal(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18}/></button></div><div className="space-y-4">{modal==="session"?<><Field label="Nome da sessão" value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Ex.: Meu WhatsApp pessoal"/><Field label="Número com DDI" value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))} placeholder="+55 11 99999-9999"/><Field label="Observações (opcional)" value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))} placeholder="Anotações sobre esta sessão" multiline/></>:modal==="item"?<><Field label="Título" value={form.title} onChange={e=>setForm(f=>({...f,title:e.target.value}))} placeholder="Nome do item"/><Field label="Link ou anotação" value={form.value} onChange={e=>setForm(f=>({...f,value:e.target.value}))} placeholder="https://... ou texto" multiline/></>:<><label className="block space-y-1.5"><span className="text-xs font-semibold text-slate-500">Sessão</span><select className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" value={form.sessionId} onChange={e=>setForm(f=>({...f,sessionId:e.target.value}))}><option value="">Selecione uma sessão</option>{data.sessions.map(s=><option key={s.id} value={s.id}>{s.name} · {s.phone}</option>)}</select></label><Field label="Contato" value={form.contact} onChange={e=>setForm(f=>({...f,contact:e.target.value}))} placeholder="Nome ou número do contato"/><Field label="Conteúdo do registro" value={form.body} onChange={e=>setForm(f=>({...f,body:e.target.value}))} placeholder="Anotação ou conteúdo da conversa" multiline/></>}</div><div className="mt-6 flex justify-end gap-2"><button className={secondary} onClick={()=>setModal(null)}>Cancelar</button><button className={primary} onClick={modal==="session"?addSession:modal==="item"?addItem:addMessage}>Salvar</button></div></div></div>}
+ </main>;
 }
