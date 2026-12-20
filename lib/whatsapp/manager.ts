@@ -25,6 +25,7 @@ type RuntimeSession = {
   saveCreds?: () => Promise<void>;
   restartTimer?: ReturnType<typeof setTimeout>;
   pairingRequested?: boolean;
+  ready?: Promise<void>;
 };
 
 const root = process.cwd();
@@ -70,6 +71,8 @@ async function startSocket(id: string, phone?: string) {
   await mkdir(authDir, { recursive: true });
   const { state, saveCreds } = await useMultiFileAuthState(authDir);
   runtime.saveCreds = saveCreds;
+  let markReady!: () => void;
+  runtime.ready = new Promise<void>((resolve) => { markReady = resolve; });
   const socket = makeWASocket({
     auth: state,
     logger,
@@ -81,6 +84,7 @@ async function startSocket(id: string, phone?: string) {
   socket.ev.on("creds.update", saveCreds);
   socket.ev.on("connection.update", async ({ connection, lastDisconnect, qr }) => {
     if (runtime.socket !== socket) return;
+    if (connection === "connecting" || qr) markReady();
     if (qr) {
       try {
         const qrDataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 2 });
@@ -125,6 +129,8 @@ export async function pairWhatsApp(id: string, rawPhone: string) {
   const runtime = await startSocket(id, phone);
   const socket = runtime.socket;
   if (!socket) throw new Error("Não foi possível iniciar a conexão.");
+  await runtime.ready;
+  if (socket.authState.creds.registered) throw new Error("Esta sessão já está vinculada. Desconecte-a ou remova os dados locais antes de solicitar outro código.");
   update(runtime, { status: "pairing" });
   try {
     const code = await socket.requestPairingCode(phone);
