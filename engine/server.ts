@@ -35,7 +35,7 @@ async function main() {
       const supplied = req.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
       const a = Buffer.from(supplied), b = Buffer.from(token);
       if (a.length !== b.length || !timingSafeEqual(a, b)) return send(res, 401, { error: "Não autorizado." });
-      const url = new URL(req.url ?? "/", \`http://\${host}:\${port}\`);
+      const url = new URL(req.url ?? "/", `http://\${host}:\${port}`);
       if (url.pathname === "/health" && req.method === "GET") return send(res, 200, { ok: true, service: "maturador-whatsapp-engine" });
       const match = url.pathname.match(/^\/sessions\/([a-zA-Z0-9_-]{1,80})$/);
       if (!match) return send(res, 404, { error: "Rota não encontrada." });
@@ -53,7 +53,7 @@ async function main() {
       return send(res, 400, { error: error instanceof Error ? error.message : "Erro interno no motor WhatsApp." });
     }
   });
-  server.listen(port, host, () => console.log(\`Maturador OS Core ativo em http://\${host}:\${port}\`));
+  server.listen(port, host, () => console.log(`Maturador OS Core ativo em http://\${host}:\${port}`));
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.close(() => process.exit(0)));
 }
 void main();
