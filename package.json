@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "concurrently -k -n ENGINE,WEB \"npm:start:engine\" \"next start\"",
     "start:engine": "tsx engine/server.ts",
-    "lint": "eslint .",
+    "lint": "next lint",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
