@@ -18,7 +18,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "node_modules\\.bin\\tsx.cmd" (
+if not exist "node_modules\.bin\tsx.cmd" (
   echo [1/2] Instalando dependencias...
   call npm install
   if errorlevel 1 (
