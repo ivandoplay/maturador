@@ -1,34 +1,27 @@
-# Adaptador WhatsApp local
+# Maturador OS Core — motor WhatsApp local
 
-O Maturador OS usa Baileys apenas para vincular e administrar sessões de contas próprias.
+O Maturador OS executa a interface Next.js e o motor Baileys em processos Node.js separados. Isso evita que o Next.js empacote os módulos internos e os assets WASM do Baileys no bundle das rotas.
 
 ## Requisitos
+- Node.js 20 ou superior (recomendado Node LTS atual).
+- Windows, macOS ou Linux.
+- Contas WhatsApp que você administra.
 
-- Node.js 20 ou superior (recomendado usar uma versão LTS atual).
-- Aplicação executada localmente com `npm run dev` ou `npm run build && npm start`.
-- Não implantar este adaptador em Vercel/serverless: os sockets são persistentes em memória e as chaves ficam no disco local.
-
-## Instalação
-
-```bash
+## Instalação e execução
+No Windows, execute `iniciar.bat`. Na primeira execução, ele instala as dependências caso necessário e inicia o motor local e o painel.
+Também é possível usar:
+```powershell
 npm install
 npm run dev
 ```
+O motor escuta em `127.0.0.1:3031`. Abra o endereço informado pelo Next.js. Para executar a versão compilada localmente, use `npm run build` e depois `npm start`.
 
-Abra **Sessões**, cadastre um número e use **Conectar por QR** ou informe o telefone com DDI + DDD e use **Gerar código**. No aplicativo WhatsApp, abra **Aparelhos conectados** e conclua o vínculo.
+## Segurança e dados
+- O motor escuta somente em loopback (`127.0.0.1`), não na rede local.
+- Um token aleatório é criado em `.data/engine-token`; a rota do painel usa esse token para falar com o motor.
+- Credenciais e chaves ficam em `.sessions/<id-da-sessao>/`. Essas pastas são ignoradas pelo Git.
+- Não compartilhe `.data` ou `.sessions`. Faça cópias de segurança protegidas se necessário.
+- O motor não oferece endpoints de envio automático nem rotinas para gerar atividade artificial.
 
-## Dados locais
-
-As credenciais e chaves criptográficas são gravadas em `.sessions/<id-da-sessao>/`. Essa pasta está no `.gitignore`. Não a compartilhe, não a envie para o Git e não a inclua em backups comuns. Quem tiver acesso a esses arquivos poderá assumir a sessão vinculada.
-
-A implementação usa `useMultiFileAuthState`, que a documentação do Baileys recomenda apenas para desenvolvimento e uso simples. Para uso multiusuário ou produção, implemente um armazenamento de autenticação dedicado e protegido.
-
-## Limitações desta primeira integração
-
-- O QR e o código de pareamento são exibidos no painel.
-- O status é atualizado por consulta periódica ao servidor local.
-- O socket é mantido no processo Node.js; reiniciar o processo encerra conexões em memória. A autenticação salva permite reconectar.
-- Ainda não há envio de mensagens, automações, sincronização de histórico ou processamento de mídia.
-- Baileys é uma biblioteca não oficial, não afiliada ao WhatsApp. Mudanças no protocolo podem interromper a conexão.
-
-Use somente números que você administra e respeite os termos e limites do serviço.
+## Baileys
+A integração usa Baileys, uma biblioteca não oficial e não afiliada ao WhatsApp. Alterações do protocolo podem interromper conexões. A primeira versão permite vincular e desconectar sessões por QR ou código de pareamento; não sincroniza histórico nem processa mídias.
