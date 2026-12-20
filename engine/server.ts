@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { connectWhatsApp, disconnectWhatsApp, getWhatsAppStatus, pairWhatsApp } from "./whatsapp";
+import { connectWhatsApp, disconnectWhatsApp, getWhatsAppStatus, pairWhatsApp } from "./whatsapp.js";
 
 const host = "127.0.0.1";
 const port = Number(process.env.MATURADOR_ENGINE_PORT ?? 3031);
