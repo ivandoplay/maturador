@@ -1,21 +1,40 @@
-# Maturador OS
+# MotoStock PDV
 
-Projeto desktop para gerenciamento local de sessões autorizadas do WhatsApp Web.
+Sistema desktop para controle de estoque, consulta de preços e vendas de uma oficina de motocicletas.
 
-## Objetivos
+## Objetivo
 
-- Gerenciar múltiplas sessões locais.
-- Acompanhar estado de conexão e registrar eventos técnicos.
-- Exibir QR Code e pareamento quando suportados pela integração.
-- Organizar configurações, logs e backups.
-- Oferecer uma interface simples em português.
+O MotoStock PDV será um aplicativo para Windows, com funcionamento local e prioridade para uso offline.
 
-## Limites do projeto
+## Escopo inicial
 
-Este projeto não implementa aquecimento artificial de contas, mensagens automatizadas entre contas para fabricar atividade, simulação de comportamento humano, disparos em massa ou mecanismos para contornar bloqueios e limites.
+- Cadastro e edição de produtos.
+- Consulta rápida por nome, código interno ou código de barras.
+- Controle de entradas, saídas e ajustes de estoque.
+- Registro de vendas com baixa automática do estoque.
+- Histórico de movimentações.
+- Alertas de estoque baixo.
+- Relatórios básicos.
+- Backup e restauração dos dados.
+- Interface em português, com tema claro e escuro.
 
-A integração com WhatsApp Web pode depender de interfaces não oficiais e mudar sem aviso. Não há garantia de disponibilidade nem de ausência de restrições na conta.
+## Direção técnica
 
-## Referência
+- Tauri 2
+- React + TypeScript
+- Rust
+- SQLite
+- Tailwind CSS
+- Lucide
 
-A estrutura será reconstruída com base na análise de [JonasCaetanoSz/maturador-de-chips](https://github.com/JonasCaetanoSz/maturador-de-chips). O código original será incorporado apenas após revisão e adaptação ao escopo acima.
+## Princípios
+
+- Dados armazenados localmente.
+- Sem dependência obrigatória de servidor ou mensalidade.
+- Operações de venda e baixa de estoque consistentes.
+- Histórico de movimentações preservado.
+- Backups fora da pasta de instalação.
+
+## Status
+
+Projeto em fase de estruturação.
