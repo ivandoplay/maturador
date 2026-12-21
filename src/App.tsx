@@ -11,6 +11,8 @@ type Product = {
   brand: string | null; application: string | null; location: string | null;
   salePriceCents: number; quantity: number; minimumStock: number;
 };
+type Sale = {id:number; totalCents:number; itemCount:number; status:string; createdAt:string;};
+type CartItem = {productId:number; quantity:number};
 type StockMovement = { id:number; productId:number; productName:string; productCode:string; movementType:string; quantity:number; previousQuantity:number; newQuantity:number; reason:string; createdAt:string; };
 type ProductForm = {
   code: string; barcode: string; name: string; category: string; brand: string;
@@ -48,6 +50,10 @@ export default function App() {
   const [stockQuantity, setStockQuantity] = useState("1");
   const [stockReason, setStockReason] = useState("");
   const [stockSaving, setStockSaving] = useState(false);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [saleSearch, setSaleSearch] = useState("");
+  const [saleSaving, setSaleSaving] = useState(false);
 
   async function loadProducts() {
     try {
@@ -57,11 +63,15 @@ export default function App() {
     } catch (e) { setError(String(e)); }
     finally { setLoading(false); }
   }
+  async function loadSales() {
+    try { const rows = await invoke<Sale[]>("list_sales", { limit: 300 }); setSales(rows); }
+    catch(e) { setError(String(e)); }
+  }
   async function loadMovements() {
     try { const rows = await invoke<StockMovement[]>("list_stock_movements", { limit: 300 }); setMovements(rows); }
     catch (e) { setError(String(e)); }
   }
-  useEffect(() => { void loadProducts(); void loadMovements(); }, []);
+  useEffect(() => { void loadProducts(); void loadMovements(); void loadSales(); }, []);
 
   const lowStock = products.filter(p => p.quantity <= p.minimumStock);
   const inventoryValue = products.reduce((sum, p) => sum + p.salePriceCents * p.quantity, 0);
@@ -118,6 +128,27 @@ export default function App() {
     } catch (e) { setError(String(e)); }
     finally { setSaving(false); }
   }
+  const cartLines = cart.map(line => ({...line, product:products.find(p=>p.id===line.productId)})).filter((line): line is CartItem & {product:Product} => Boolean(line.product));
+  const cartTotal = cartLines.reduce((sum,line)=>sum+line.product.salePriceCents*line.quantity,0);
+  function addToCart(product:Product) {
+    setCart(current => {
+      const existing=current.find(line=>line.productId===product.id);
+      if(existing) return current.map(line=>line.productId===product.id?{...line,quantity:Math.min(line.quantity+1,product.quantity)}:line);
+      return product.quantity>0?[...current,{productId:product.id,quantity:1}]:current;
+    });
+    setSaleSearch("");
+  }
+  async function finishSale() {
+    if(!cart.length) return;
+    setSaleSaving(true); setError(""); setNotice("");
+    try {
+      const id=await invoke<number>("create_sale",{items:cart.map(line=>({productId:line.productId,quantity:line.quantity}))});
+      setNotice(`Venda #${id} concluída. Estoque atualizado.`);
+      setCart([]); setSaleSearch("");
+      await loadProducts(); await loadMovements(); await loadSales();
+    } catch(e) { setError(String(e)); }
+    finally { setSaleSaving(false); }
+  }
   async function saveStockMovement(event: FormEvent) {
     event.preventDefault();
     const qty = Number(stockQuantity);
@@ -144,7 +175,7 @@ export default function App() {
 
   const isProducts = active === "Produtos";
   const isStock = active === "Estoque";
-  const isMovements = active === "Movimentações";
+  const isMovements = active === "Movimentações";\n  const isSales = active === "Vendas";
   return <div className={dark ? "app dark" : "app"}>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Bike size={23}/></div><div><strong>MotoStock</strong><span>PDV • OFICINA</span></div></div>
@@ -160,7 +191,7 @@ export default function App() {
         {notice && <div className="notice success"><Activity size={18}/><span>{notice}</span><button className="notice-close" onClick={() => setNotice("")}><X size={15}/></button></div>}
         {formOpen ? <ProductEditor form={form} editing={editing} saving={saving} onChange={updateField} onSubmit={saveProduct} onCancel={() => {setFormOpen(false);setEditing(null);}} /> :
         isStock ? <StockPage products={products} movements={movements} productId={stockProduct} setProductId={setStockProduct} type={stockType} setType={setStockType} quantity={stockQuantity} setQuantity={setStockQuantity} reason={stockReason} setReason={setStockReason} saving={stockSaving} onSubmit={saveStockMovement} /> :
-        isMovements ? <MovementsPage movements={movements} /> :
+        isMovements ? <MovementsPage movements={movements} /> :\n        isSales ? <SalesPage products={products} sales={sales} cart={cartLines} search={saleSearch} setSearch={setSaleSearch} onAdd={addToCart} onQuantity={(id,q)=>setCart(current=>current.map(line=>line.productId===id?{...line,quantity:q}:line).filter(line=>line.quantity>0))} onRemove={id=>setCart(current=>current.filter(line=>line.productId!==id))} total={cartTotal} saving={saleSaving} onFinish={finishSale} /> :
         isProducts ? <section>
           <div className="page-heading"><div><span className="eyebrow">CATÁLOGO DA OFICINA</span><h1>Produtos</h1><p>Cadastre e organize peças, componentes e acessórios.</p></div><button className="primary" onClick={openCreate}><Plus size={17}/> Novo produto</button></div>
           <div className="panel catalog-panel">
@@ -276,4 +307,40 @@ function MovementsPage({movements}:{movements:StockMovement[]}) {
 function MovementTable({movements}:{movements:StockMovement[]}) {
   if(!movements.length) return <div className="empty compact"><Activity size={25}/><strong>Nenhuma movimentação encontrada</strong><span>As entradas e saídas aparecerão aqui.</span></div>;
   return <div className="table-wrap"><table className="movement-table"><thead><tr><th>DATA</th><th>PRODUTO</th><th>TIPO</th><th>QUANTIDADE</th><th>ANTES</th><th>DEPOIS</th><th>MOTIVO</th></tr></thead><tbody>{movements.map(m=><tr key={m.id}><td>{new Date(m.createdAt+"Z").toLocaleString("pt-BR")}</td><td><strong>{m.productName}</strong><small>{m.productCode}</small></td><td><span className={"movement-tag "+m.movementType}>{m.movementType==="entrada"?"Entrada":m.movementType==="saida"?"Saída":"Ajuste"}</span></td><td>{m.movementType==="saida"?"−":m.movementType==="entrada"?"+":"±"}{m.quantity}</td><td>{m.previousQuantity}</td><td><strong>{m.newQuantity}</strong></td><td className="reason-cell">{m.reason}</td></tr>)}</tbody></table></div>;
+}
+
+
+function SalesPage({products,sales,cart,search,setSearch,onAdd,onQuantity,onRemove,total,saving,onFinish}:{
+ products:Product[]; sales:Sale[]; cart:(CartItem & {product:Product})[]; search:string; setSearch:(v:string)=>void;
+ onAdd:(p:Product)=>void; onQuantity:(id:number,q:number)=>void; onRemove:(id:number)=>void;
+ total:number; saving:boolean; onFinish:()=>void;
+}) {
+ const matches=search.trim()?products.filter(p=>[p.name,p.code,p.barcode??""].some(v=>v.toLowerCase().includes(search.toLowerCase()))).slice(0,8):[];
+ return <section>
+  <div className="page-heading"><div><span className="eyebrow">PONTO DE VENDA</span><h1>Vendas</h1><p>Monte o carrinho, confira os valores e finalize a venda.</p></div><span className="result-count">{sales.length} vendas registradas</span></div>
+  <div className="sales-layout">
+   <section className="panel sale-builder">
+    <div className="panel-heading"><div><h2>Adicionar produtos</h2><p>Busque pelo nome, código interno ou código de barras.</p></div><Barcode size={20}/></div>
+    <div className="search-box sale-search"><Search size={17}/><input autoComplete="off" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Digite ou escaneie o código de barras..."/><Barcode size={19}/></div>
+    {matches.length>0&&<div className="sale-matches">{matches.map(p=><button key={p.id} className="sale-match" disabled={p.quantity<=0} onClick={()=>onAdd(p)}><span><strong>{p.name}</strong><small>{p.code}{p.barcode? " · "+p.barcode:""} · {p.quantity} disponíveis</small></span><b>{money(p.salePriceCents)}</b><Plus size={16}/></button>)}</div>}
+    <div className="sale-cart-heading"><h2>Carrinho</h2><span>{cart.reduce((s,l)=>s+l.quantity,0)} unidade(s)</span></div>
+    {cart.length===0?<div className="empty cart-empty"><ShoppingCart size={28}/><strong>Seu carrinho está vazio</strong><span>Pesquise um produto para começar uma venda.</span></div>:<div className="cart-lines">{cart.map(line=><div className="cart-line" key={line.productId}>
+      <div className="cart-product"><strong>{line.product.name}</strong><small>{line.product.code} · {money(line.product.salePriceCents)} / un.</small></div>
+      <div className="cart-qty"><button onClick={()=>onQuantity(line.productId,line.quantity-1)} aria-label="Diminuir">−</button><span>{line.quantity}</span><button disabled={line.quantity>=line.product.quantity} onClick={()=>onQuantity(line.productId,line.quantity+1)} aria-label="Aumentar">+</button></div>
+      <strong className="cart-subtotal">{money(line.product.salePriceCents*line.quantity)}</strong>
+      <button className="remove-line" onClick={()=>onRemove(line.productId)} aria-label="Remover produto"><X size={16}/></button>
+    </div>)}</div>}
+   </section>
+   <aside className="panel sale-summary"><div className="panel-heading"><div><h2>Resumo da venda</h2><p>Confira antes de confirmar.</p></div><ShoppingCart size={19}/></div>
+    <div className="summary-row"><span>Produtos</span><strong>{cart.length}</strong></div>
+    <div className="summary-row"><span>Unidades</span><strong>{cart.reduce((s,l)=>s+l.quantity,0)}</strong></div>
+    <div className="summary-total"><span>Total</span><strong>{money(total)}</strong></div>
+    <button className="primary finish-sale" disabled={!cart.length||saving} onClick={onFinish}>{saving?"Finalizando...":"Confirmar venda"}</button>
+    <p className="sale-note">Ao confirmar, a venda fica registrada e o estoque é baixado automaticamente. Esta versão não processa pagamentos.</p>
+   </aside>
+  </div>
+  <section className="panel sales-history"><div className="panel-heading"><div><h2>Histórico de vendas</h2><p>Vendas concluídas neste computador.</p></div><span className="result-count">{sales.length} registros</span></div>
+   {!sales.length?<div className="empty compact">Nenhuma venda registrada ainda.</div>:<div className="table-wrap"><table className="sales-table"><thead><tr><th>VENDA</th><th>DATA</th><th>ITENS</th><th>TOTAL</th><th>STATUS</th></tr></thead><tbody>{sales.map(s=><tr key={s.id}><td><strong>#{s.id}</strong></td><td>{new Date(s.createdAt+"Z").toLocaleString("pt-BR")}</td><td>{s.itemCount}</td><td className="price-cell">{money(s.totalCents)}</td><td><span className="movement-tag entrada">{s.status==="concluida"?"Concluída":s.status}</span></td></tr>)}</tbody></table></div>}
+  </section>
+ </section>;
 }
