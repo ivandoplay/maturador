@@ -56,6 +56,9 @@ fn initialize_database(conn: &Connection) -> Result<(), String> {
            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
          );
+         CREATE TABLE IF NOT EXISTS categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1);
+         CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, contact TEXT, phone TEXT, email TEXT, notes TEXT, active INTEGER NOT NULL DEFAULT 1);
+         INSERT OR IGNORE INTO categories(name) VALUES ('Peças de motor'),('Freios'),('Transmissão'),('Elétrica'),('Pneus e câmaras'),('Filtros e lubrificantes'),('Suspensão'),('Carroceria'),('Acessórios'),('Ferramentas'),('Outros');
          CREATE TABLE IF NOT EXISTS stock_movements (
            id INTEGER PRIMARY KEY AUTOINCREMENT,
            product_id INTEGER NOT NULL REFERENCES products(id),
@@ -382,6 +385,65 @@ fn adjust_stock(
     Ok(next)
 }
 
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogEntry { id:i64, name:String, active:bool }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Supplier { id:i64, name:String, contact:Option<String>, phone:Option<String>, email:Option<String>, notes:Option<String>, active:bool }
+
+#[tauri::command]
+fn list_categories(db:tauri::State<'_,Database>)->Result<Vec<CatalogEntry>,String>{
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ let mut st=conn.prepare("SELECT id,name,active FROM categories WHERE active=1 ORDER BY name COLLATE NOCASE").map_err(|e|e.to_string())?;
+ let rows=st.query_map([],|r|Ok(CatalogEntry{id:r.get(0)?,name:r.get(1)?,active:r.get::<_,i64>(2)?==1})).map_err(|e|e.to_string())?;
+ rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn save_category(db:tauri::State<'_,Database>,id:Option<i64>,name:String)->Result<i64,String>{
+ let name=name.trim(); if name.is_empty(){return Err("Informe o nome da categoria.".into());}
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ if let Some(id)=id {let n=conn.execute("UPDATE categories SET name=?1 WHERE id=?2 AND active=1",params![name,id]).map_err(|e|e.to_string())?;if n==0{return Err("Categoria não encontrada.".into())}Ok(id)}
+ else {conn.execute("INSERT INTO categories(name) VALUES(?1)",params![name]).map_err(|e|e.to_string())?;Ok(conn.last_insert_rowid())}
+}
+#[tauri::command]
+fn deactivate_category(db:tauri::State<'_,Database>,id:i64)->Result<(),String>{
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ let used:i64=conn.query_row("SELECT COUNT(*) FROM products WHERE category=(SELECT name FROM categories WHERE id=?1)",params![id],|r|r.get(0)).map_err(|e|e.to_string())?;
+ if used>0{return Err("Essa categoria está vinculada a produtos. Altere os produtos antes de arquivá-la.".into())}
+ conn.execute("UPDATE categories SET active=0 WHERE id=?1",params![id]).map_err(|e|e.to_string())?;Ok(())
+}
+#[tauri::command]
+fn list_suppliers(db:tauri::State<'_,Database>)->Result<Vec<Supplier>,String>{
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ let mut st=conn.prepare("SELECT id,name,contact,phone,email,notes,active FROM suppliers WHERE active=1 ORDER BY name COLLATE NOCASE").map_err(|e|e.to_string())?;
+ let rows=st.query_map([],|r|Ok(Supplier{id:r.get(0)?,name:r.get(1)?,contact:r.get(2)?,phone:r.get(3)?,email:r.get(4)?,notes:r.get(5)?,active:r.get::<_,i64>(6)?==1})).map_err(|e|e.to_string())?;
+ rows.collect::<Result<Vec<_>,_>>().map_err(|e|e.to_string())
+}
+#[tauri::command]
+fn save_supplier(db:tauri::State<'_,Database>,id:Option<i64>,name:String,contact:Option<String>,phone:Option<String>,email:Option<String>,notes:Option<String>)->Result<i64,String>{
+ let name=name.trim();if name.is_empty(){return Err("Informe o nome do fornecedor.".into())}
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ if let Some(id)=id {let n=conn.execute("UPDATE suppliers SET name=?1,contact=?2,phone=?3,email=?4,notes=?5 WHERE id=?6 AND active=1",params![name,contact,phone,email,notes,id]).map_err(|e|e.to_string())?;if n==0{return Err("Fornecedor não encontrado.".into())}Ok(id)}
+ else {conn.execute("INSERT INTO suppliers(name,contact,phone,email,notes) VALUES(?1,?2,?3,?4,?5)",params![name,contact,phone,email,notes]).map_err(|e|e.to_string())?;Ok(conn.last_insert_rowid())}
+}
+#[tauri::command]
+fn deactivate_supplier(db:tauri::State<'_,Database>,id:i64)->Result<(),String>{
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ conn.execute("UPDATE suppliers SET active=0 WHERE id=?1 AND active=1",params![id]).map_err(|e|e.to_string())?;Ok(())
+}
+#[tauri::command]
+fn create_backup(app:tauri::AppHandle)->Result<String,String>{
+ let source=database_path(&app)?;
+ let backup_dir=app.path().app_data_dir().map_err(|e|e.to_string())?.join("backups");
+ fs::create_dir_all(&backup_dir).map_err(|e|e.to_string())?;
+ let stamp=chrono::Local::now().format("%Y%m%d-%H%M%S");
+ let target=backup_dir.join(format!("motostock-{stamp}.sqlite3"));
+ fs::copy(&source,&target).map_err(|e|e.to_string())?;
+ Ok(target.to_string_lossy().to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -392,7 +454,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list_products, create_product, update_product, deactivate_product, list_stock_movements, adjust_stock, list_sales, create_sale
+            list_products, create_product, update_product, deactivate_product, list_stock_movements, adjust_stock, list_sales, create_sale, list_categories, save_category, deactivate_category, list_suppliers, save_supplier, deactivate_supplier, create_backup
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar MotoStock PDV");
