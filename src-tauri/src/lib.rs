@@ -434,12 +434,14 @@ fn deactivate_supplier(db:tauri::State<'_,Database>,id:i64)->Result<(),String>{
  conn.execute("UPDATE suppliers SET active=0 WHERE id=?1 AND active=1",params![id]).map_err(|e|e.to_string())?;Ok(())
 }
 #[tauri::command]
-fn create_backup(app:tauri::AppHandle)->Result<String,String>{
+fn create_backup(app:tauri::AppHandle,db:tauri::State<'_,Database>)->Result<String,String>{
  let source=database_path(&app)?;
  let backup_dir=app.path().app_data_dir().map_err(|e|e.to_string())?.join("backups");
  fs::create_dir_all(&backup_dir).map_err(|e|e.to_string())?;
- let stamp=chrono::Local::now().format("%Y%m%d-%H%M%S");
+ let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e|e.to_string())?.as_secs();
  let target=backup_dir.join(format!("motostock-{stamp}.sqlite3"));
+ let conn=db.0.lock().map_err(|e|e.to_string())?;
+ conn.execute_batch("PRAGMA wal_checkpoint(FULL);").map_err(|e|e.to_string())?;
  fs::copy(&source,&target).map_err(|e|e.to_string())?;
  Ok(target.to_string_lossy().to_string())
 }
