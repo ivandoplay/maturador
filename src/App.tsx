@@ -202,7 +202,7 @@ export default function App() {
       <section className="content">
         {error && <div className="notice error"><AlertTriangle size={18}/><span>{error}</span><button className="notice-close" onClick={() => setError("")}><X size={15}/></button></div>}
         {notice && <div className="notice success"><Activity size={18}/><span>{notice}</span><button className="notice-close" onClick={() => setNotice("")}><X size={15}/></button></div>}
-        {formOpen ? <ProductEditor form={form} editing={editing} saving={saving} onChange={updateField} onSubmit={saveProduct} onCancel={() => {setFormOpen(false);setEditing(null);}} /> :
+        {formOpen ? <ProductEditor categories={categories} form={form} editing={editing} saving={saving} onChange={updateField} onSubmit={saveProduct} onCancel={() => {setFormOpen(false);setEditing(null);}} /> :
         isStock ? <StockPage products={products} movements={movements} productId={stockProduct} setProductId={setStockProduct} type={stockType} setType={setStockType} quantity={stockQuantity} setQuantity={setStockQuantity} reason={stockReason} setReason={setStockReason} saving={stockSaving} onSubmit={saveStockMovement} /> :
         isMovements ? <MovementsPage movements={movements} /> :
         isReports ? <ReportsPage products={products} sales={sales} movements={movements} /> :
@@ -286,8 +286,8 @@ function ReportsPage({products,sales,movements}:{products:Product[];sales:Sale[]
   </section>;
 }
 
-function ProductEditor({form, editing, saving, onChange, onSubmit, onCancel}: {
-  form: ProductForm; editing: Product | null; saving: boolean;
+function ProductEditor({categories,form, editing, saving, onChange, onSubmit, onCancel}: {
+  categories:CatalogEntry[]; form: ProductForm; editing: Product | null; saving: boolean;
   onChange: <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => void;
   onSubmit: (event: FormEvent) => void; onCancel: () => void;
 }) {
@@ -299,7 +299,7 @@ function ProductEditor({form, editing, saving, onChange, onSubmit, onCancel}: {
         <label>Código interno *<input required value={form.code} onChange={e=>onChange("code",e.target.value)} placeholder="Ex.: P-0000123"/></label>
         <label>Código de barras<input value={form.barcode} onChange={e=>onChange("barcode",e.target.value)} placeholder="EAN/GTIN (opcional)"/></label>
         <label className="field-wide">Nome do produto *<input required value={form.name} onChange={e=>onChange("name",e.target.value)} placeholder="Ex.: Pastilha de freio dianteira"/></label>
-        <label>Categoria *<select required value={form.category} onChange={e=>onChange("category",e.target.value)}>{defaultCategories.map(c=><option key={c}>{c}</option>)}</select></label>
+        <label>Categoria *<select required value={form.category} onChange={e=>onChange("category",e.target.value)}>{(categories.length?categories.map(c=>c.name):defaultCategories).map(c=><option key={c}>{c}</option>)}</select></label>
         <label>Marca<input value={form.brand} onChange={e=>onChange("brand",e.target.value)} placeholder="Ex.: Cobreq, NGK, Magnetron"/></label>
         <label>Aplicação / modelo<input value={form.application} onChange={e=>onChange("application",e.target.value)} placeholder="Ex.: CG 160, Fazer 250"/></label>
         <label>Localização<input value={form.location} onChange={e=>onChange("location",e.target.value)} placeholder="Ex.: Prateleira A2"/></label>
