@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   Activity, AlertTriangle, Barcode, Bike, Boxes, ChartNoAxesCombined,
   ClipboardList, LayoutDashboard, Package, Plus, Search, Settings,
-  ShoppingCart, Truck, Wrench, Pencil, Archive, X, Save, ArrowLeft
+  ShoppingCart, Truck, Wrench, Pencil, Archive, X, Save, ArrowLeft, Building2, Phone, Mail, DatabaseBackup, Trash2
 } from "lucide-react";
 
 type Product = {
@@ -11,6 +11,8 @@ type Product = {
   brand: string | null; application: string | null; location: string | null;
   salePriceCents: number; quantity: number; minimumStock: number;
 };
+type CatalogEntry = {id:number;name:string;active:boolean};
+type Supplier = {id:number;name:string;contact:string|null;phone:string|null;email:string|null;notes:string|null;active:boolean};
 type Sale = {id:number; totalCents:number; itemCount:number; status:string; createdAt:string;};
 type CartItem = {productId:number; quantity:number};
 type StockMovement = { id:number; productId:number; productName:string; productCode:string; movementType:string; quantity:number; previousQuantity:number; newQuantity:number; reason:string; createdAt:string; };
@@ -23,7 +25,7 @@ const emptyForm = (): ProductForm => ({
   application: "", location: "", price: "", quantity: "0", minimumStock: "1"
 });
 const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const categories = ["Peças de motor", "Freios", "Transmissão", "Elétrica", "Pneus e câmaras", "Filtros e lubrificantes", "Suspensão", "Carroceria", "Acessórios", "Ferramentas", "Outros"];
+const defaultCategories = ["Peças de motor", "Freios", "Transmissão", "Elétrica", "Pneus e câmaras", "Filtros e lubrificantes", "Suspensão", "Carroceria", "Acessórios", "Ferramentas", "Outros"];
 const menu = [
   { label: "Visão geral", icon: LayoutDashboard }, { label: "Consulta rápida", icon: Search },
   { label: "Produtos", icon: Package }, { label: "Estoque", icon: Boxes },
@@ -51,6 +53,10 @@ export default function App() {
   const [stockReason, setStockReason] = useState("");
   const [stockSaving, setStockSaving] = useState(false);
   const [sales, setSales] = useState<Sale[]>([]);
+  const [categories,setCategories]=useState<CatalogEntry[]>([]);
+  const [suppliers,setSuppliers]=useState<Supplier[]>([]);
+  const [backupPath,setBackupPath]=useState("");
+  const [shopName,setShopName]=useState(()=>localStorage.getItem("motostock-shop-name")||"Minha oficina");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [saleSearch, setSaleSearch] = useState("");
   const [saleSaving, setSaleSaving] = useState(false);
@@ -63,6 +69,8 @@ export default function App() {
     } catch (e) { setError(String(e)); }
     finally { setLoading(false); }
   }
+  async function loadCategories(){try{setCategories(await invoke<CatalogEntry[]>("list_categories"));}catch(e){setError(String(e));}}
+  async function loadSuppliers(){try{setSuppliers(await invoke<Supplier[]>("list_suppliers"));}catch(e){setError(String(e));}}
   async function loadSales() {
     try { const rows = await invoke<Sale[]>("list_sales", { limit: 300 }); setSales(rows); }
     catch(e) { setError(String(e)); }
@@ -71,7 +79,7 @@ export default function App() {
     try { const rows = await invoke<StockMovement[]>("list_stock_movements", { limit: 300 }); setMovements(rows); }
     catch (e) { setError(String(e)); }
   }
-  useEffect(() => { void loadProducts(); void loadMovements(); void loadSales(); }, []);
+  useEffect(() => { void loadProducts(); void loadMovements(); void loadSales(); void loadCategories(); void loadSuppliers(); }, []);
 
   const lowStock = products.filter(p => p.quantity <= p.minimumStock);
   const inventoryValue = products.reduce((sum, p) => sum + p.salePriceCents * p.quantity, 0);
@@ -178,6 +186,9 @@ export default function App() {
   const isMovements = active === "Movimentações";
   const isSales = active === "Vendas";
   const isReports = active === "Relatórios";
+  const isCategories = active === "Categorias";
+  const isSuppliers = active === "Fornecedores";
+  const isSettings = active === "Configurações";
   return <div className={dark ? "app dark" : "app"}>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Bike size={23}/></div><div><strong>MotoStock</strong><span>PDV • OFICINA</span></div></div>
@@ -195,6 +206,9 @@ export default function App() {
         isStock ? <StockPage products={products} movements={movements} productId={stockProduct} setProductId={setStockProduct} type={stockType} setType={setStockType} quantity={stockQuantity} setQuantity={setStockQuantity} reason={stockReason} setReason={setStockReason} saving={stockSaving} onSubmit={saveStockMovement} /> :
         isMovements ? <MovementsPage movements={movements} /> :
         isReports ? <ReportsPage products={products} sales={sales} movements={movements} /> :
+        isCategories ? <CategoriesPage categories={categories} onReload={loadCategories} onError={setError} onNotice={setNotice}/> :
+        isSuppliers ? <SuppliersPage suppliers={suppliers} onReload={loadSuppliers} onError={setError} onNotice={setNotice}/> :
+        isSettings ? <SettingsPage shopName={shopName} setShopName={setShopName} backupPath={backupPath} setBackupPath={setBackupPath} onError={setError} onNotice={setNotice}/> :
         isSales ? <SalesPage products={products} sales={sales} cart={cartLines} search={saleSearch} setSearch={setSaleSearch} onAdd={addToCart} onQuantity={(id,q)=>setCart(current=>current.map(line=>line.productId===id?{...line,quantity:q}:line).filter(line=>line.quantity>0))} onRemove={id=>setCart(current=>current.filter(line=>line.productId!==id))} total={cartTotal} saving={saleSaving} onFinish={finishSale} /> :
         isProducts ? <section>
           <div className="page-heading"><div><span className="eyebrow">CATÁLOGO DA OFICINA</span><h1>Produtos</h1><p>Cadastre e organize peças, componentes e acessórios.</p></div><button className="primary" onClick={openCreate}><Plus size={17}/> Novo produto</button></div>
@@ -215,6 +229,27 @@ export default function App() {
   </div>;
 }
 
+
+
+function CategoriesPage({categories,onReload,onError,onNotice}:{categories:CatalogEntry[];onReload:()=>Promise<void>;onError:(v:string)=>void;onNotice:(v:string)=>void}){
+ const [name,setName]=useState("");const [editing,setEditing]=useState<number|null>(null);const [saving,setSaving]=useState(false);
+ async function save(e:FormEvent){e.preventDefault();setSaving(true);onError("");try{await invoke("save_category",{id:editing,name});setName("");setEditing(null);await onReload();onNotice("Categoria salva com sucesso.");}catch(err){onError(String(err));}finally{setSaving(false)}}
+ async function archive(id:number){if(!window.confirm("Arquivar esta categoria?"))return;try{await invoke("deactivate_category",{id});await onReload();onNotice("Categoria arquivada.");}catch(e){onError(String(e));}}
+ return <section><div className="page-heading"><div><span className="eyebrow">ORGANIZAÇÃO DO CATÁLOGO</span><h1>Categorias</h1><p>Organize as peças por grupos e facilite as consultas.</p></div></div><div className="management-grid"><form className="panel management-form" onSubmit={save}><div className="panel-heading"><div><h2>{editing?"Editar categoria":"Nova categoria"}</h2><p>Use nomes simples e fáceis de localizar.</p></div><ClipboardList size={20}/></div><label>Nome da categoria<input required value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Óleo e filtros"/></label><div className="management-actions"><button type="button" className="secondary" onClick={()=>{setEditing(null);setName("")}}>Limpar</button><button className="primary" disabled={saving}>{saving?"Salvando...":"Salvar categoria"}</button></div></form><section className="panel"><div className="panel-heading"><div><h2>Categorias ativas</h2><p>{categories.length} cadastradas</p></div></div>{categories.length===0?<div className="empty compact">Nenhuma categoria cadastrada.</div>:<div className="management-list">{categories.map(c=><div className="management-row" key={c.id}><span className="management-icon"><Package size={17}/></span><strong>{c.name}</strong><button title="Editar" onClick={()=>{setEditing(c.id);setName(c.name)}}><Pencil size={15}/></button><button title="Arquivar" onClick={()=>void archive(c.id)}><Archive size={15}/></button></div>)}</div>}</section></div></section>
+}
+function SuppliersPage({suppliers,onReload,onError,onNotice}:{suppliers:Supplier[];onReload:()=>Promise<void>;onError:(v:string)=>void;onNotice:(v:string)=>void}){
+ const blank=()=>({name:"",contact:"",phone:"",email:"",notes:""});const [form,setForm]=useState(blank);const [editing,setEditing]=useState<number|null>(null);const [saving,setSaving]=useState(false);
+ function field(k:keyof ReturnType<typeof blank>,v:string){setForm(p=>({...p,[k]:v}))}
+ async function save(e:FormEvent){e.preventDefault();setSaving(true);onError("");try{await invoke("save_supplier",{id:editing,name:form.name,contact:form.contact||null,phone:form.phone||null,email:form.email||null,notes:form.notes||null});setForm(blank());setEditing(null);await onReload();onNotice("Fornecedor salvo com sucesso.");}catch(err){onError(String(err));}finally{setSaving(false)}}
+ async function archive(id:number){if(!window.confirm("Arquivar este fornecedor?"))return;try{await invoke("deactivate_supplier",{id});await onReload();onNotice("Fornecedor arquivado.");}catch(e){onError(String(e));}}
+ return <section><div className="page-heading"><div><span className="eyebrow">REDE DE FORNECIMENTO</span><h1>Fornecedores</h1><p>Mantenha os contatos de quem abastece sua oficina.</p></div></div><div className="management-grid"><form className="panel management-form" onSubmit={save}><div className="panel-heading"><div><h2>{editing?"Editar fornecedor":"Novo fornecedor"}</h2><p>Cadastre os dados comerciais e de contato.</p></div><Truck size={20}/></div><label>Nome / empresa *<input required value={form.name} onChange={e=>field("name",e.target.value)} placeholder="Ex.: Distribuidora de peças"/></label><label>Contato<input value={form.contact} onChange={e=>field("contact",e.target.value)} placeholder="Nome do vendedor"/></label><label>Telefone<input value={form.phone} onChange={e=>field("phone",e.target.value)} placeholder="(00) 00000-0000"/></label><label>E-mail<input type="email" value={form.email} onChange={e=>field("email",e.target.value)} placeholder="vendas@empresa.com"/></label><label>Observações<textarea value={form.notes} onChange={e=>field("notes",e.target.value)} rows={3} placeholder="Prazo, condições, catálogo..."/></label><div className="management-actions"><button type="button" className="secondary" onClick={()=>{setForm(blank());setEditing(null)}}>Limpar</button><button className="primary" disabled={saving}>{saving?"Salvando...":"Salvar fornecedor"}</button></div></form><section className="panel"><div className="panel-heading"><div><h2>Fornecedores ativos</h2><p>{suppliers.length} cadastrados</p></div></div>{suppliers.length===0?<div className="empty compact">Nenhum fornecedor cadastrado.</div>:<div className="supplier-list">{suppliers.map(s=><article className="supplier-card" key={s.id}><div className="supplier-head"><span className="management-icon"><Building2 size={18}/></span><strong>{s.name}</strong><div><button title="Editar" onClick={()=>{setEditing(s.id);setForm({name:s.name,contact:s.contact||"",phone:s.phone||"",email:s.email||"",notes:s.notes||""})}}><Pencil size={15}/></button><button title="Arquivar" onClick={()=>void archive(s.id)}><Archive size={15}/></button></div></div>{s.contact&&<small>{s.contact}</small>}{s.phone&&<small><Phone size={12}/> {s.phone}</small>}{s.email&&<small><Mail size={12}/> {s.email}</small>}{s.notes&&<p>{s.notes}</p>}</article>)}</div>}</section></div></section>
+}
+function SettingsPage({shopName,setShopName,backupPath,setBackupPath,onError,onNotice}:{shopName:string;setShopName:(v:string)=>void;backupPath:string;setBackupPath:(v:string)=>void;onError:(v:string)=>void;onNotice:(v:string)=>void}){
+ const [draft,setDraft]=useState(shopName);const [busy,setBusy]=useState(false);
+ async function backup(){setBusy(true);onError("");try{const path=await invoke<string>("create_backup");setBackupPath(path);onNotice("Cópia de segurança criada.");}catch(e){onError(String(e));}finally{setBusy(false)}}
+ function save(e:FormEvent){e.preventDefault();const value=draft.trim()||"Minha oficina";setShopName(value);localStorage.setItem("motostock-shop-name",value);onNotice("Nome da oficina salvo neste computador.");}
+ return <section><div className="page-heading"><div><span className="eyebrow">PREFERÊNCIAS DO SISTEMA</span><h1>Configurações</h1><p>Personalize a identificação e cuide dos dados locais.</p></div></div><div className="settings-grid"><form className="panel management-form" onSubmit={save}><div className="panel-heading"><div><h2>Identificação da oficina</h2><p>Nome exibido nesta instalação.</p></div><Wrench size={20}/></div><label>Nome da oficina<input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Minha oficina"/></label><button className="primary">Salvar identificação</button><p className="settings-note">Essa identificação fica salva no navegador deste computador.</p></form><section className="panel management-form"><div className="panel-heading"><div><h2>Cópia de segurança</h2><p>Gere uma cópia do banco de dados local.</p></div><DatabaseBackup size={20}/></div><p className="settings-note">A cópia será criada na pasta de dados do MotoStock, dentro da subpasta <b>backups</b>. Copie esse arquivo para outro dispositivo ou armazenamento externo.</p><button className="primary" type="button" disabled={busy} onClick={()=>void backup()}><DatabaseBackup size={16}/>{busy?"Criando cópia...":"Criar backup agora"}</button>{backupPath&&<div className="backup-path"><strong>Último backup</strong><code>{backupPath}</code></div>}<p className="settings-note">A restauração ainda não está disponível nesta versão. Não substitua o banco em uso manualmente com o aplicativo aberto.</p></section></div></section>
+}
 
 function formatDate(value:string) {
   const date = new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z");
@@ -264,7 +299,7 @@ function ProductEditor({form, editing, saving, onChange, onSubmit, onCancel}: {
         <label>Código interno *<input required value={form.code} onChange={e=>onChange("code",e.target.value)} placeholder="Ex.: P-0000123"/></label>
         <label>Código de barras<input value={form.barcode} onChange={e=>onChange("barcode",e.target.value)} placeholder="EAN/GTIN (opcional)"/></label>
         <label className="field-wide">Nome do produto *<input required value={form.name} onChange={e=>onChange("name",e.target.value)} placeholder="Ex.: Pastilha de freio dianteira"/></label>
-        <label>Categoria *<select required value={form.category} onChange={e=>onChange("category",e.target.value)}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+        <label>Categoria *<select required value={form.category} onChange={e=>onChange("category",e.target.value)}>{defaultCategories.map(c=><option key={c}>{c}</option>)}</select></label>
         <label>Marca<input value={form.brand} onChange={e=>onChange("brand",e.target.value)} placeholder="Ex.: Cobreq, NGK, Magnetron"/></label>
         <label>Aplicação / modelo<input value={form.application} onChange={e=>onChange("application",e.target.value)} placeholder="Ex.: CG 160, Fazer 250"/></label>
         <label>Localização<input value={form.location} onChange={e=>onChange("location",e.target.value)} placeholder="Ex.: Prateleira A2"/></label>
