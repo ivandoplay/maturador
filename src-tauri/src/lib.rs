@@ -404,8 +404,13 @@ fn list_categories(db:tauri::State<'_,Database>)->Result<Vec<CatalogEntry>,Strin
 fn save_category(db:tauri::State<'_,Database>,id:Option<i64>,name:String)->Result<i64,String>{
  let name=name.trim(); if name.is_empty(){return Err("Informe o nome da categoria.".into());}
  let conn=db.0.lock().map_err(|e|e.to_string())?;
- if let Some(id)=id {let n=conn.execute("UPDATE categories SET name=?1 WHERE id=?2 AND active=1",params![name,id]).map_err(|e|e.to_string())?;if n==0{return Err("Categoria não encontrada.".into())}Ok(id)}
- else {conn.execute("INSERT INTO categories(name) VALUES(?1)",params![name]).map_err(|e|e.to_string())?;Ok(conn.last_insert_rowid())}
+ if let Some(id)=id {
+  let previous: String=conn.query_row("SELECT name FROM categories WHERE id=?1 AND active=1",params![id],|r|r.get(0)).map_err(|_|"Categoria não encontrada.".to_string())?;
+  let tx=conn.unchecked_transaction().map_err(|e|e.to_string())?;
+  tx.execute("UPDATE categories SET name=?1 WHERE id=?2",params![name,id]).map_err(|e|e.to_string())?;
+  tx.execute("UPDATE products SET category=?1,updated_at=CURRENT_TIMESTAMP WHERE category=?2",params![name,previous]).map_err(|e|e.to_string())?;
+  tx.commit().map_err(|e|e.to_string())?;Ok(id)
+ } else {conn.execute("INSERT INTO categories(name) VALUES(?1)",params![name]).map_err(|e|e.to_string())?;Ok(conn.last_insert_rowid())}
 }
 #[tauri::command]
 fn deactivate_category(db:tauri::State<'_,Database>,id:i64)->Result<(),String>{
