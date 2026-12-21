@@ -66,6 +66,22 @@ fn initialize_database(conn: &Connection) -> Result<(), String> {
            reason TEXT NOT NULL,
            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
          );
+         CREATE TABLE IF NOT EXISTS sales (
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           total_cents INTEGER NOT NULL CHECK(total_cents >= 0),
+           status TEXT NOT NULL DEFAULT 'concluida',
+           created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+         );
+         CREATE TABLE IF NOT EXISTS sale_items (
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           sale_id INTEGER NOT NULL REFERENCES sales(id),
+           product_id INTEGER NOT NULL REFERENCES products(id),
+           product_name TEXT NOT NULL,
+           product_code TEXT NOT NULL,
+           quantity INTEGER NOT NULL CHECK(quantity > 0),
+           unit_price_cents INTEGER NOT NULL CHECK(unit_price_cents >= 0),
+           subtotal_cents INTEGER NOT NULL CHECK(subtotal_cents >= 0)
+         );
          CREATE INDEX IF NOT EXISTS idx_products_name ON products(name);
          CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);"
     ).map_err(|e| e.to_string())?;
@@ -204,6 +220,88 @@ fn deactivate_product(db: tauri::State<'_, Database>, id: i64) -> Result<(), Str
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaleLineInput {
+    product_id: i64,
+    quantity: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Sale {
+    id: i64,
+    total_cents: i64,
+    item_count: i64,
+    status: String,
+    created_at: String,
+}
+
+#[tauri::command]
+fn list_sales(db: tauri::State<'_, Database>, limit: Option<i64>) -> Result<Vec<Sale>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.total_cents, COALESCE(SUM(i.quantity),0), s.status, s.created_at
+         FROM sales s LEFT JOIN sale_items i ON i.sale_id=s.id
+         GROUP BY s.id ORDER BY s.id DESC LIMIT ?1"
+    ).map_err(|e| e.to_string())?;
+    let rows = stmt.query_map(params![limit.unwrap_or(200).clamp(1, 1000)], |row| {
+        Ok(Sale { id:row.get(0)?, total_cents:row.get(1)?, item_count:row.get(2)?, status:row.get(3)?, created_at:row.get(4)? })
+    }).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_sale(db: tauri::State<'_, Database>, items: Vec<SaleLineInput>) -> Result<i64, String> {
+    if items.is_empty() { return Err("Adicione pelo menos um produto à venda.".into()); }
+    let mut quantities = std::collections::BTreeMap::<i64, i64>::new();
+    for item in items {
+        if item.product_id <= 0 || item.quantity <= 0 {
+            return Err("Produto ou quantidade inválida.".into());
+        }
+        let entry = quantities.entry(item.product_id).or_insert(0);
+        *entry = entry.checked_add(item.quantity).ok_or("Quantidade excede o limite permitido.")?;
+    }
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut prepared = Vec::new();
+    let mut total: i64 = 0;
+    for (product_id, quantity) in quantities {
+        let product: (String, String, i64, i64) = tx.query_row(
+            "SELECT name, code, sale_price_cents, quantity FROM products WHERE id=?1 AND active=1",
+            params![product_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        ).map_err(|_| format!("Produto {product_id} não encontrado ou inativo."))?;
+        if product.3 < quantity {
+            return Err(format!("Estoque insuficiente para {}. Disponível: {}.", product.0, product.3));
+        }
+        let subtotal = product.2.checked_mul(quantity).ok_or("Valor da venda excede o limite permitido.")?;
+        total = total.checked_add(subtotal).ok_or("Total da venda excede o limite permitido.")?;
+        prepared.push((product_id, quantity, product.0, product.1, product.2, product.3, subtotal));
+    }
+    tx.execute("INSERT INTO sales (total_cents) VALUES (?1)", params![total]).map_err(|e| e.to_string())?;
+    let sale_id = tx.last_insert_rowid();
+    for (product_id, quantity, name, code, price, previous, subtotal) in prepared {
+        let next = previous - quantity;
+        tx.execute(
+            "INSERT INTO sale_items (sale_id, product_id, product_name, product_code, quantity, unit_price_cents, subtotal_cents)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![sale_id, product_id, name, code, quantity, price, subtotal]
+        ).map_err(|e| e.to_string())?;
+        tx.execute(
+            "UPDATE products SET quantity=?1, updated_at=CURRENT_TIMESTAMP WHERE id=?2",
+            params![next, product_id]
+        ).map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT INTO stock_movements (product_id, movement_type, quantity, previous_quantity, new_quantity, reason)
+             VALUES (?1, 'saida', ?2, ?3, ?4, ?5)",
+            params![product_id, quantity, previous, next, format!("Venda #{sale_id}")]
+        ).map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(sale_id)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StockMovement {
@@ -294,7 +392,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list_products, create_product, update_product, deactivate_product, list_stock_movements, adjust_stock
+            list_products, create_product, update_product, deactivate_product, list_stock_movements, adjust_stock, list_sales, create_sale
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar MotoStock PDV");
