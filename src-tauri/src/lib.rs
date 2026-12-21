@@ -204,6 +204,86 @@ fn deactivate_product(db: tauri::State<'_, Database>, id: i64) -> Result<(), Str
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StockMovement {
+    id: i64,
+    product_id: i64,
+    product_name: String,
+    product_code: String,
+    movement_type: String,
+    quantity: i64,
+    previous_quantity: i64,
+    new_quantity: i64,
+    reason: String,
+    created_at: String,
+}
+
+#[tauri::command]
+fn list_stock_movements(db: tauri::State<'_, Database>, limit: Option<i64>) -> Result<Vec<StockMovement>, String> {
+    let conn = db.0.lock().map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(
+        "SELECT m.id, m.product_id, p.name, p.code, m.movement_type, m.quantity,
+                m.previous_quantity, m.new_quantity, m.reason, m.created_at
+         FROM stock_movements m JOIN products p ON p.id = m.product_id
+         ORDER BY m.id DESC LIMIT ?1"
+    ).map_err(|e| e.to_string())?;
+    let rows = stmt.query_map(params![limit.unwrap_or(250).clamp(1, 1000)], |row| {
+        Ok(StockMovement {
+            id: row.get(0)?, product_id: row.get(1)?, product_name: row.get(2)?,
+            product_code: row.get(3)?, movement_type: row.get(4)?, quantity: row.get(5)?,
+            previous_quantity: row.get(6)?, new_quantity: row.get(7)?, reason: row.get(8)?,
+            created_at: row.get(9)?,
+        })
+    }).map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn adjust_stock(
+    db: tauri::State<'_, Database>,
+    product_id: i64,
+    movement_type: String,
+    quantity: i64,
+    reason: String,
+) -> Result<i64, String> {
+    if product_id <= 0 || quantity < 0 || reason.trim().is_empty() {
+        return Err("Informe um produto, uma quantidade válida e o motivo.".into());
+    }
+    if !["entrada", "saida", "ajuste"].contains(&movement_type.as_str()) {
+        return Err("Tipo de movimentação inválido.".into());
+    }
+    if movement_type != "ajuste" && quantity == 0 {
+        return Err("A quantidade deve ser maior que zero.".into());
+    }
+    let mut conn = db.0.lock().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let current: i64 = tx.query_row(
+        "SELECT quantity FROM products WHERE id=?1 AND active=1",
+        params![product_id], |row| row.get(0)
+    ).map_err(|_| "Produto não encontrado ou inativo.".to_string())?;
+    let next = match movement_type.as_str() {
+        "entrada" => current.checked_add(quantity).ok_or("Quantidade excede o limite permitido.")?,
+        "saida" => current.checked_sub(quantity).filter(|v| *v >= 0)
+            .ok_or("Estoque insuficiente para essa saída.")?,
+        _ => quantity,
+    };
+    let difference = (next - current).abs();
+    if difference == 0 { return Err("O saldo informado é igual ao estoque atual.".into()); }
+    let recorded_type = if movement_type == "ajuste" { "ajuste" } else { movement_type.as_str() };
+    tx.execute(
+        "UPDATE products SET quantity=?1, updated_at=CURRENT_TIMESTAMP WHERE id=?2",
+        params![next, product_id]
+    ).map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO stock_movements (product_id, movement_type, quantity, previous_quantity, new_quantity, reason)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![product_id, recorded_type, difference, current, next, reason.trim()]
+    ).map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(next)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
@@ -214,7 +294,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list_products, create_product, update_product, deactivate_product
+            list_products, create_product, update_product, deactivate_product, list_stock_movements, adjust_stock
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar MotoStock PDV");
