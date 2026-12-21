@@ -11,6 +11,7 @@ type Product = {
   brand: string | null; application: string | null; location: string | null;
   salePriceCents: number; quantity: number; minimumStock: number;
 };
+type StockMovement = { id:number; productId:number; productName:string; productCode:string; movementType:string; quantity:number; previousQuantity:number; newQuantity:number; reason:string; createdAt:string; };
 type ProductForm = {
   code: string; barcode: string; name: string; category: string; brand: string;
   application: string; location: string; price: string; quantity: string; minimumStock: string;
@@ -41,6 +42,12 @@ export default function App() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm());
   const [saving, setSaving] = useState(false);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const [stockProduct, setStockProduct] = useState("");
+  const [stockType, setStockType] = useState("entrada");
+  const [stockQuantity, setStockQuantity] = useState("1");
+  const [stockReason, setStockReason] = useState("");
+  const [stockSaving, setStockSaving] = useState(false);
 
   async function loadProducts() {
     try {
@@ -50,7 +57,11 @@ export default function App() {
     } catch (e) { setError(String(e)); }
     finally { setLoading(false); }
   }
-  useEffect(() => { void loadProducts(); }, []);
+  async function loadMovements() {
+    try { const rows = await invoke<StockMovement[]>("list_stock_movements", { limit: 300 }); setMovements(rows); }
+    catch (e) { setError(String(e)); }
+  }
+  useEffect(() => { void loadProducts(); void loadMovements(); }, []);
 
   const lowStock = products.filter(p => p.quantity <= p.minimumStock);
   const inventoryValue = products.reduce((sum, p) => sum + p.salePriceCents * p.quantity, 0);
@@ -107,6 +118,21 @@ export default function App() {
     } catch (e) { setError(String(e)); }
     finally { setSaving(false); }
   }
+  async function saveStockMovement(event: FormEvent) {
+    event.preventDefault();
+    const qty = Number(stockQuantity);
+    if (!stockProduct || !stockReason.trim() || !Number.isInteger(qty) || qty < 0 || (stockType !== "ajuste" && qty === 0)) {
+      setError("Selecione o produto, informe uma quantidade válida e descreva o motivo."); return;
+    }
+    setStockSaving(true); setError(""); setNotice("");
+    try {
+      const balance = await invoke<number>("adjust_stock", { productId:Number(stockProduct), movementType:stockType, quantity:qty, reason:stockReason.trim() });
+      setNotice(`Estoque atualizado. Novo saldo: ${balance} unidade(s).`);
+      setStockReason(""); setStockQuantity("1");
+      await loadProducts(); await loadMovements();
+    } catch(e) { setError(String(e)); }
+    finally { setStockSaving(false); }
+  }
   async function archiveProduct(product: Product) {
     if (!window.confirm(`Arquivar "${product.name}"? O histórico será preservado e o item deixará de aparecer no catálogo ativo.`)) return;
     try {
@@ -117,6 +143,8 @@ export default function App() {
   }
 
   const isProducts = active === "Produtos";
+  const isStock = active === "Estoque";
+  const isMovements = active === "Movimentações";
   return <div className={dark ? "app dark" : "app"}>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Bike size={23}/></div><div><strong>MotoStock</strong><span>PDV • OFICINA</span></div></div>
@@ -131,6 +159,8 @@ export default function App() {
         {error && <div className="notice error"><AlertTriangle size={18}/><span>{error}</span><button className="notice-close" onClick={() => setError("")}><X size={15}/></button></div>}
         {notice && <div className="notice success"><Activity size={18}/><span>{notice}</span><button className="notice-close" onClick={() => setNotice("")}><X size={15}/></button></div>}
         {formOpen ? <ProductEditor form={form} editing={editing} saving={saving} onChange={updateField} onSubmit={saveProduct} onCancel={() => {setFormOpen(false);setEditing(null);}} /> :
+        isStock ? <StockPage products={products} movements={movements} productId={stockProduct} setProductId={setStockProduct} type={stockType} setType={setStockType} quantity={stockQuantity} setQuantity={setStockQuantity} reason={stockReason} setReason={setStockReason} saving={stockSaving} onSubmit={saveStockMovement} /> :
+        isMovements ? <MovementsPage movements={movements} /> :
         isProducts ? <section>
           <div className="page-heading"><div><span className="eyebrow">CATÁLOGO DA OFICINA</span><h1>Produtos</h1><p>Cadastre e organize peças, componentes e acessórios.</p></div><button className="primary" onClick={openCreate}><Plus size={17}/> Novo produto</button></div>
           <div className="panel catalog-panel">
@@ -199,4 +229,51 @@ function Dashboard({products,lowStock,inventoryValue,loading,onProducts,onCreate
       <section className="panel side-panel"><div className="panel-heading"><div><h2>Atalhos</h2><p>Ações frequentes</p></div></div><button className="shortcut" onClick={()=>onProducts()}><span className="shortcut-icon"><Search size={18}/></span><span><strong>Consultar produtos</strong><small>Localize uma peça no catálogo</small></span><b>→</b></button><button className="shortcut" onClick={()=>onProducts()}><span className="shortcut-icon"><Boxes size={18}/></span><span><strong>Ver estoque</strong><small>Consulte quantidades atuais</small></span><b>→</b></button><button className="shortcut" onClick={onCreate}><span className="shortcut-icon"><Plus size={18}/></span><span><strong>Novo produto</strong><small>Adicione uma peça ao catálogo</small></span><b>→</b></button><div className="tip"><div><Activity size={17}/><strong>Dica do dia</strong></div><p>Leitores de código de barras USB funcionam como teclado: basta deixar o campo de busca selecionado para localizar uma peça.</p></div></section>
     </div>
   </>;
+}
+
+
+function StockPage({products,movements,productId,setProductId,type,setType,quantity,setQuantity,reason,setReason,saving,onSubmit}: {
+  products:Product[]; movements:StockMovement[]; productId:string; setProductId:(v:string)=>void;
+  type:string; setType:(v:string)=>void; quantity:string; setQuantity:(v:string)=>void;
+  reason:string; setReason:(v:string)=>void; saving:boolean; onSubmit:(e:FormEvent)=>void;
+}) {
+  const selected=products.find(p=>p.id===Number(productId));
+  const low=products.filter(p=>p.quantity<=p.minimumStock);
+  return <section>
+    <div className="page-heading"><div><span className="eyebrow">CONTROLE DE INVENTÁRIO</span><h1>Estoque</h1><p>Registre entradas, saídas e ajustes de saldo.</p></div><span className="result-count">{products.reduce((s,p)=>s+p.quantity,0)} unidades no total</span></div>
+    <div className="stats-grid stock-stats">
+      <article className="stat-card"><div className="stat-top"><span>Itens cadastrados</span><Package size={18}/></div><strong>{products.length}</strong><small>Produtos ativos</small></article>
+      <article className="stat-card"><div className="stat-top"><span>Estoque baixo</span><AlertTriangle size={18}/></div><strong>{low.length}</strong><small>No mínimo ou abaixo</small></article>
+      <article className="stat-card"><div className="stat-top"><span>Movimentações</span><Activity size={18}/></div><strong>{movements.length}</strong><small>Registros recentes</small></article>
+      <article className="stat-card"><div className="stat-top"><span>Unidades</span><Boxes size={18}/></div><strong>{products.reduce((s,p)=>s+p.quantity,0)}</strong><small>Saldo atual</small></article>
+    </div>
+    <div className="section-grid stock-layout">
+      <form className="panel stock-form" onSubmit={onSubmit}>
+        <div className="panel-heading"><div><h2>Nova movimentação</h2><p>O saldo é atualizado junto com o histórico.</p></div><Boxes size={20}/></div>
+        <label>Produto<select required value={productId} onChange={e=>setProductId(e.target.value)}><option value="">Selecione um produto</option>{products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.code}</option>)}</select></label>
+        {selected && <div className="stock-current"><span>Saldo atual</span><strong>{selected.quantity} un.</strong><small>Mínimo: {selected.minimumStock} un.</small></div>}
+        <label>Tipo de movimentação<select value={type} onChange={e=>setType(e.target.value)}><option value="entrada">Entrada de mercadoria</option><option value="saida">Saída / retirada</option><option value="ajuste">Ajuste de inventário</option></select></label>
+        <label>{type==="ajuste"?"Novo saldo desejado":"Quantidade"}<input required type="number" min="0" step="1" value={quantity} onChange={e=>setQuantity(e.target.value)} /></label>
+        <label>Motivo / observação<input required value={reason} onChange={e=>setReason(e.target.value)} placeholder={type==="entrada"?"Ex.: Compra de fornecedor":"Ex.: Uso na oficina, perda, contagem física"}/></label>
+        {type==="ajuste" && <p className="field-hint">No ajuste, informe o saldo final contado. O sistema registra a diferença no histórico.</p>}
+        {type==="saida" && selected && Number(quantity)>selected.quantity && <p className="field-error">A quantidade excede o saldo disponível.</p>}
+        <button className="primary stock-submit" disabled={saving || !products.length}><Activity size={16}/>{saving?"Registrando...":"Confirmar movimentação"}</button>
+      </form>
+      <section className="panel"><div className="panel-heading"><div><h2>Estoque baixo</h2><p>Itens que precisam de atenção</p></div><AlertTriangle size={19}/></div>
+        {low.length===0?<div className="empty compact">Nenhum produto no nível mínimo.</div>:<div className="low-list">{low.map(p=><div className="low-row" key={p.id}><div><strong>{p.name}</strong><small>{p.code} · mínimo {p.minimumStock}</small></div><span className="stock low">{p.quantity} un.</span></div>)}</div>}
+      </section>
+    </div>
+    <section className="panel recent-stock"><div className="panel-heading"><div><h2>Últimas movimentações</h2><p>Entradas, saídas e ajustes registrados</p></div><span className="result-count">{movements.length} registros</span></div><MovementTable movements={movements.slice(0,8)}/></section>
+  </section>;
+}
+function MovementsPage({movements}:{movements:StockMovement[]}) {
+  const [filter,setFilter]=useState("todas");
+  const rows=movements.filter(m=>filter==="todas"||m.movementType===filter);
+  return <section><div className="page-heading"><div><span className="eyebrow">HISTÓRICO DO ESTOQUE</span><h1>Movimentações</h1><p>Registro cronológico de todas as alterações de saldo.</p></div><span className="result-count">{rows.length} registros</span></div>
+    <div className="panel"><div className="movement-toolbar"><div className="filter-pills">{[["todas","Todas"],["entrada","Entradas"],["saida","Saídas"],["ajuste","Ajustes"]].map(([v,l])=><button key={v} className={filter===v?"filter-pill active":"filter-pill"} onClick={()=>setFilter(v)}>{l}</button>)}</div></div><MovementTable movements={rows}/></div>
+  </section>;
+}
+function MovementTable({movements}:{movements:StockMovement[]}) {
+  if(!movements.length) return <div className="empty compact"><Activity size={25}/><strong>Nenhuma movimentação encontrada</strong><span>As entradas e saídas aparecerão aqui.</span></div>;
+  return <div className="table-wrap"><table className="movement-table"><thead><tr><th>DATA</th><th>PRODUTO</th><th>TIPO</th><th>QUANTIDADE</th><th>ANTES</th><th>DEPOIS</th><th>MOTIVO</th></tr></thead><tbody>{movements.map(m=><tr key={m.id}><td>{new Date(m.createdAt+"Z").toLocaleString("pt-BR")}</td><td><strong>{m.productName}</strong><small>{m.productCode}</small></td><td><span className={"movement-tag "+m.movementType}>{m.movementType==="entrada"?"Entrada":m.movementType==="saida"?"Saída":"Ajuste"}</span></td><td>{m.movementType==="saida"?"−":m.movementType==="entrada"?"+":"±"}{m.quantity}</td><td>{m.previousQuantity}</td><td><strong>{m.newQuantity}</strong></td><td className="reason-cell">{m.reason}</td></tr>)}</tbody></table></div>;
 }
