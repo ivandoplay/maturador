@@ -2,39 +2,29 @@
 
 Sistema desktop para controle de estoque, consulta de preços e vendas de uma oficina de motocicletas.
 
-## Objetivo
-
-O MotoStock PDV será um aplicativo para Windows, com funcionamento local e prioridade para uso offline.
-
-## Escopo inicial
-
-- Cadastro e edição de produtos.
-- Consulta rápida por nome, código interno ou código de barras.
-- Controle de entradas, saídas e ajustes de estoque.
-- Registro de vendas com baixa automática do estoque.
-- Histórico de movimentações.
-- Alertas de estoque baixo.
-- Relatórios básicos.
-- Backup e restauração dos dados.
-- Interface em português, com tema claro e escuro.
-
-## Direção técnica
-
-- Tauri 2
-- React + TypeScript
-- Rust
-- SQLite
-- Tailwind CSS
+## Tecnologias
+- Tauri 2 + Rust
+- React + TypeScript + Vite
+- SQLite local com `rusqlite`
 - Lucide
 
-## Princípios
+## Requisitos de desenvolvimento
+- Node.js 20+
+- Rust stable
+- Dependências de desenvolvimento do Tauri 2 para Windows (Microsoft C++ Build Tools e WebView2)
 
-- Dados armazenados localmente.
-- Sem dependência obrigatória de servidor ou mensalidade.
-- Operações de venda e baixa de estoque consistentes.
-- Histórico de movimentações preservado.
-- Backups fora da pasta de instalação.
+## Executar em desenvolvimento
+```bash
+npm install
+npm run tauri dev
+```
 
-## Status
+## Gerar instalador Windows
+```bash
+npm run tauri build
+```
 
-Projeto em fase de estruturação.
+O banco SQLite é criado automaticamente no diretório de dados do aplicativo do usuário. Não coloque o banco dentro da pasta de instalação.
+
+## Estado atual
+Fundação inicial: interface do painel, tema claro/escuro, conexão Tauri, criação automática do banco e comandos para listar/cadastrar produtos. Os módulos de estoque, vendas, movimentações, backup e relatórios ainda serão implementados.
