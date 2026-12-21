@@ -175,7 +175,9 @@ export default function App() {
 
   const isProducts = active === "Produtos";
   const isStock = active === "Estoque";
-  const isMovements = active === "Movimentações";\n  const isSales = active === "Vendas";
+  const isMovements = active === "Movimentações";
+  const isSales = active === "Vendas";
+  const isReports = active === "Relatórios";
   return <div className={dark ? "app dark" : "app"}>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark"><Bike size={23}/></div><div><strong>MotoStock</strong><span>PDV • OFICINA</span></div></div>
@@ -191,7 +193,9 @@ export default function App() {
         {notice && <div className="notice success"><Activity size={18}/><span>{notice}</span><button className="notice-close" onClick={() => setNotice("")}><X size={15}/></button></div>}
         {formOpen ? <ProductEditor form={form} editing={editing} saving={saving} onChange={updateField} onSubmit={saveProduct} onCancel={() => {setFormOpen(false);setEditing(null);}} /> :
         isStock ? <StockPage products={products} movements={movements} productId={stockProduct} setProductId={setStockProduct} type={stockType} setType={setStockType} quantity={stockQuantity} setQuantity={setStockQuantity} reason={stockReason} setReason={setStockReason} saving={stockSaving} onSubmit={saveStockMovement} /> :
-        isMovements ? <MovementsPage movements={movements} /> :\n        isSales ? <SalesPage products={products} sales={sales} cart={cartLines} search={saleSearch} setSearch={setSaleSearch} onAdd={addToCart} onQuantity={(id,q)=>setCart(current=>current.map(line=>line.productId===id?{...line,quantity:q}:line).filter(line=>line.quantity>0))} onRemove={id=>setCart(current=>current.filter(line=>line.productId!==id))} total={cartTotal} saving={saleSaving} onFinish={finishSale} /> :
+        isMovements ? <MovementsPage movements={movements} /> :
+        isReports ? <ReportsPage products={products} sales={sales} movements={movements} /> :
+        isSales ? <SalesPage products={products} sales={sales} cart={cartLines} search={saleSearch} setSearch={setSaleSearch} onAdd={addToCart} onQuantity={(id,q)=>setCart(current=>current.map(line=>line.productId===id?{...line,quantity:q}:line).filter(line=>line.quantity>0))} onRemove={id=>setCart(current=>current.filter(line=>line.productId!==id))} total={cartTotal} saving={saleSaving} onFinish={finishSale} /> :
         isProducts ? <section>
           <div className="page-heading"><div><span className="eyebrow">CATÁLOGO DA OFICINA</span><h1>Produtos</h1><p>Cadastre e organize peças, componentes e acessórios.</p></div><button className="primary" onClick={openCreate}><Plus size={17}/> Novo produto</button></div>
           <div className="panel catalog-panel">
@@ -203,12 +207,48 @@ export default function App() {
               </tr>)}</tbody></table></div>}
           </div>
         </section> :
-        active === "Visão geral" ? <Dashboard products={products} lowStock={lowStock.length} inventoryValue={inventoryValue} loading={loading} onProducts={()=>setActive("Produtos")} onCreate={openCreate} query={query} setQuery={setQuery} filtered={filtered} /> :
+        active === "Visão geral" ? <Dashboard products={products} lowStock={lowStock.length} inventoryValue={inventoryValue} loading={loading} sales={sales} movements={movements} onProducts={()=>setActive("Produtos")} onCreate={openCreate} query={query} setQuery={setQuery} filtered={filtered} /> :
         <div className="coming-soon panel"><div className="shortcut-icon"><Wrench size={22}/></div><h2>{active}</h2><p>Este módulo será implementado na próxima etapa do MotoStock PDV.</p><button className="text-button" onClick={()=>setActive("Visão geral")}><ArrowLeft size={14}/> Voltar ao painel</button></div>}
         <footer>© 2026 MotoStock PDV <span>Controle local • Seus dados ficam no seu computador</span></footer>
       </section>
     </main>
   </div>;
+}
+
+
+function formatDate(value:string) {
+  const date = new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z");
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("pt-BR", { day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit" });
+}
+function movementLabel(type:string) {
+  return type==="entrada" ? "Entrada" : type==="saida" ? "Saída" : "Ajuste";
+}
+function ReportsPage({products,sales,movements}:{products:Product[];sales:Sale[];movements:StockMovement[]}) {
+  const [period,setPeriod]=useState("30");
+  const cutoff=period==="all"?0:Date.now()-Number(period)*24*60*60*1000;
+  const inPeriod=sales.filter(s=>{const d=new Date(s.createdAt.includes("T")?s.createdAt:s.createdAt.replace(" ","T")+"Z").getTime();return Number.isFinite(d)&&d>=cutoff;});
+  const revenue=inPeriod.reduce((sum,s)=>sum+s.totalCents,0);
+  const units=inPeriod.reduce((sum,s)=>sum+s.itemCount,0);
+  const average=inPeriod.length?Math.round(revenue/inPeriod.length):0;
+  const low=products.filter(p=>p.quantity<=p.minimumStock);
+  const zero=products.filter(p=>p.quantity===0);
+  const movementCounts=movements.reduce((acc,m)=>{acc[m.movementType]=(acc[m.movementType]||0)+1;return acc;},{ } as Record<string,number>);
+  const maxSale=Math.max(1,...inPeriod.map(s=>s.totalCents));
+  return <section>
+    <div className="page-heading"><div><span className="eyebrow">DESEMPENHO DA OFICINA</span><h1>Relatórios</h1><p>Acompanhe vendas e situação do estoque com os registros disponíveis.</p></div><select className="period-select" value={period} onChange={e=>setPeriod(e.target.value)}><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="all">Todo o período carregado</option></select></div>
+    <div className="report-stats">
+      <article className="stat-card"><div className="stat-top"><span>Faturamento no período</span><span className="stat-icon green"><ChartNoAxesCombined size={18}/></span></div><strong>{money(revenue)}</strong><small>Soma das vendas concluídas</small></article>
+      <article className="stat-card"><div className="stat-top"><span>Vendas</span><span className="stat-icon blue"><ShoppingCart size={18}/></span></div><strong>{inPeriod.length}</strong><small>Transações registradas</small></article>
+      <article className="stat-card"><div className="stat-top"><span>Unidades vendidas</span><span className="stat-icon violet"><Package size={18}/></span></div><strong>{units}</strong><small>Quantidade total nas vendas</small></article>
+      <article className="stat-card"><div className="stat-top"><span>Ticket médio</span><span className="stat-icon amber"><Activity size={18}/></span></div><strong>{money(average)}</strong><small>Faturamento dividido por vendas</small></article>
+    </div>
+    <div className="report-grid">
+      <section className="panel"><div className="panel-heading"><div><h2>Vendas recentes</h2><p>Comparativo das vendas carregadas no período</p></div></div>{inPeriod.length===0?<div className="empty compact-empty">Não há vendas nesse período.</div>:<div className="bar-list">{inPeriod.slice(0,12).map(s=><div className="bar-row" key={s.id}><div className="bar-label"><span>Venda #{s.id}</span><b>{money(s.totalCents)}</b></div><div className="bar-track"><i style={{width:`${Math.max(3,s.totalCents/maxSale*100)}%`}}/></div><small>{formatDate(s.createdAt)}</small></div>)}</div>}</section>
+      <section className="panel"><div className="panel-heading"><div><h2>Situação do estoque</h2><p>Resumo dos produtos ativos</p></div></div><div className="inventory-report"><div><span>Produtos ativos</span><strong>{products.length}</strong></div><div><span>Estoque baixo</span><strong className="warning-text">{low.length}</strong></div><div><span>Sem estoque</span><strong className="danger-text">{zero.length}</strong></div><div><span>Movimentações carregadas</span><strong>{movements.length}</strong></div></div><div className="movement-breakdown"><span>Entradas <b>{movementCounts.entrada||0}</b></span><span>Saídas <b>{movementCounts.saida||0}</b></span><span>Ajustes <b>{movementCounts.ajuste||0}</b></span></div></section>
+    </div>
+    <section className="panel report-sales-table"><div className="panel-heading"><div><h2>Histórico de vendas</h2><p>Até {inPeriod.length} vendas no recorte atual</p></div></div>{inPeriod.length===0?<div className="empty compact-empty">Nenhum registro para exibir.</div>:<div className="table-wrap"><table><thead><tr><th>VENDA</th><th>DATA</th><th>UNIDADES</th><th>STATUS</th><th>TOTAL</th></tr></thead><tbody>{inPeriod.map(s=><tr key={s.id}><td><strong>#{s.id}</strong></td><td>{formatDate(s.createdAt)}</td><td>{s.itemCount}</td><td><span className="stock">{s.status}</span></td><td className="price-cell">{money(s.totalCents)}</td></tr>)}</tbody></table></div>}</section>
+    <p className="report-footnote">Os números consideram apenas os registros carregados pelo sistema (até 300 vendas e 300 movimentações). Faturamento é o total registrado nas vendas; não representa lucro, pois o custo das peças ainda não é controlado.</p>
+  </section>;
 }
 
 function ProductEditor({form, editing, saving, onChange, onSubmit, onCancel}: {
@@ -241,13 +281,14 @@ function ProductEditor({form, editing, saving, onChange, onSubmit, onCancel}: {
   </section>;
 }
 
-function Dashboard({products,lowStock,inventoryValue,loading,onProducts,onCreate,query,setQuery,filtered}: {
-  products: Product[]; lowStock: number; inventoryValue: number; loading: boolean;
+function Dashboard({products,lowStock,inventoryValue,loading,sales,movements,onProducts,onCreate,query,setQuery,filtered}: {
+  products: Product[]; lowStock: number; inventoryValue: number; loading: boolean; sales: Sale[]; movements: StockMovement[];
   onProducts:()=>void; onCreate:()=>void; query:string; setQuery:(v:string)=>void; filtered:Product[];
 }) {
   return <>
     <div className="page-heading"><div><span className="eyebrow">PAINEL DA OFICINA</span><h1>Visão geral</h1><p>Acompanhe seu estoque e tenha tudo sob controle.</p></div><button className="primary" onClick={onCreate}><Plus size={17}/> Novo produto</button></div>
     <div className="stats-grid">
+      <article className="stat-card"><div className="stat-top"><span>Vendas registradas</span><span className="stat-icon green"><ShoppingCart size={18}/></span></div><strong>{loading?"—":sales.length}</strong><small>Últimas vendas carregadas</small></article>
       <article className="stat-card"><div className="stat-top"><span>Produtos cadastrados</span><span className="stat-icon green"><Package size={18}/></span></div><strong>{loading?"—":products.length}</strong><small>Itens ativos no catálogo</small></article>
       <article className="stat-card"><div className="stat-top"><span>Valor potencial do estoque</span><span className="stat-icon blue"><ChartNoAxesCombined size={18}/></span></div><strong>{loading?"—":money(inventoryValue)}</strong><small>Baseado no preço de venda</small></article>
       <article className="stat-card"><div className="stat-top"><span>Estoque baixo</span><span className="stat-icon amber"><AlertTriangle size={18}/></span></div><strong>{loading?"—":lowStock}</strong><small>Produtos no mínimo ou abaixo</small></article>
